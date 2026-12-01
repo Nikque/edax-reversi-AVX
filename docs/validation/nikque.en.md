@@ -4,6 +4,20 @@ Tests and measurements done for each version, moved without changes from the for
 
 For what changed, see the [release notes](../../RELEASE-NOTES.md). "Above" and "below" in the text refer to positions in the former document.
 
+## v4.5.5-nikque.36
+
+Tests and measurements of the fix of the move ordering. All with one thread, the AVX-512 build (x86-64-v4), gcc 13 without PGO, on Intel Ice Lake (a Google Cloud n2-highcpu-4).
+
+- Versions compared: the previous version (A), the ordering before nikque.33 (B) and this version (D). A version that also orders the selective endgame searches as before (C) was tried too.
+- Nodes of fforum-40-59 (level 60): A 23,355,958,434, B 22,109,886,201, C 22,110,457,413, D 22,122,342,659. Every version had 0 errors in best moves and scores.
+- Times (3 runs each): A 513.4, 513.6, 513.1 s; B 484.4, 484.7, 484.9 s; C 483.3, 484.4, 484.1 s; D 485.0, 484.1, 484.0 s. D took 0.943 times as long as A.
+- With PGO builds of gcc on the same machine, A also took about 1.10 times as long as B (A 536.9, 533.4, 533.6 s; B 486.5, 486.7, 485.6 s).
+- Nodes of 20 midgame positions (20 to 40 empty squares, level 18): A, C and D searched the same 19,584,114. B searched 20,742,807, 5.9% more.
+- The nodes of fforum-20-39 (level 60) grew from 93,536,024 in the previous version to 93,902,393 (0.4%), with 0 errors.
+- The speed of the Windows PGO builds and on AMD CPUs was not measured.
+
+---
+
 ## v4.5.5-nikque.35
 
 Tests and measurements of the changes of Okuhara (`e62e2a8` and `0bf46a4` of the pull request) and of the two fixes added in this version (`58b7cd0` and `c11de6a`).

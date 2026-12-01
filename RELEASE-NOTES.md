@@ -14,6 +14,7 @@ Each eval2 and Heath (formerly newedax) version contains all changes of the nikq
 
 | nikque | eval2 | Heath (newedax) |
 |---|---|---|
+| nikque.36 | eval2.23 | heath.23 |
 | nikque.35 | eval2.22 | heath.22 |
 | nikque.34 | eval2.21 | heath.21 |
 | nikque.33 | eval2.20 | heath.20 |
@@ -43,6 +44,32 @@ Each eval2 and Heath (formerly newedax) version contains all changes of the nikq
 ---
 
 # nikque line
+
+## v4.5.5-nikque.36
+
+Exact searches to the end with no selectivity are as fast again as before [v4.5.5-nikque.33](#v455-nikque33). This fixes a slowdown reported by Toshihiko Okuhara.
+
+**Fixes**
+
+- Since the move ordering changed in [v4.5.5-nikque.33](#v455-nikque33), exact searches with no selectivity were slower. Solving fforum-40-59 searched about 5.6% more nodes and took about 1.06 times as long.
+- Exact searches with no selectivity now order the moves as before nikque.33: the weight shifts of the evaluation are 2,1,0, and the lowest depths of the ordering by the evaluation follow the original table.
+- The other searches (the midgame searches, the selective endgame searches and the shallow probcut searches) keep the ordering of nikque.33.
+
+**Changes**
+
+- `book.c` of the source names Nikque as an author too.
+
+**Compatibility**
+
+- `eval.dat` and the book file format are the same as in the previous version.
+- The results of midgame searches (scores and node counts) are the same as in the previous version.
+- Exact searches with no selectivity search other node counts. Their scores and best moves do not change.
+
+**Not checked**: the gain of the Windows PGO builds and on AMD CPUs, the speed of the x64 (without AVX2), x86 and ARM64 builds, large production books.
+
+[Tests and measurements](docs/validation/nikque.en.md#v455-nikque36)
+
+---
 
 ## v4.5.5-nikque.35
 
