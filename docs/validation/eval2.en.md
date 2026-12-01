@@ -1,5 +1,15 @@
 # eval2 tests and measurements
 
+## v4.5.5-eval2.23
+
+- The fix of the move ordering of nikque.36 is taken in.
+- Tests with one thread, the AVX-512 build (x86-64-v4), gcc 13 without PGO, on Intel Ice Lake.
+- 20 midgame positions (20 to 40 empty squares, level 18) searched the same 22,118,051 nodes as the previous version.
+- The nodes of fforum-20-39 (level 60) grew from 95,647,576 in the previous version to 96,350,594 (0.7%), with 0 errors.
+- The speed of exact searches was not measured in eval2.
+
+---
+
 ## v4.5.5-eval2.22
 
 - The four commits of nikque.35 were taken in (`3eb9202` and `06b68b1` are by Okuhara). eval2 defines `EVAL_WEIGHT_REDUCTION` (`3feeb2a`).

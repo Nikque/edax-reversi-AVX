@@ -2,6 +2,30 @@
 
 [日本語](RELEASE-NOTES.ja.md)
 
+## v4.5.5-eval2.23
+
+This release takes in the changes of [v4.5.5-nikque.36](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.md#v455-nikque36). Exact searches to the end with no selectivity order the moves as before nikque.33 (a fix of a slowdown reported by Toshihiko Okuhara).
+
+**Fixes**
+
+- Exact searches with no selectivity order the moves as before nikque.33 (as in nikque.36). The other searches stay as in the previous version.
+
+**Changes**
+
+- `book.c` of the source names Nikque as an author too.
+
+**Compatibility**
+
+- `eval.dat` and the book file format are the same as in the previous version.
+- The results of midgame searches (scores and node counts) are the same as in the previous version.
+- Exact searches with no selectivity search other node counts. Their scores and best moves do not change.
+
+**Not checked**: the speed of exact searches in eval2 (about 0.94 times as long for fforum-40-59 in nikque.36), the gain of the Windows PGO builds and on AMD CPUs, production books.
+
+[Tests and measurements](docs/validation/eval2.en.md#v455-eval223)
+
+---
+
 ## v4.5.5-eval2.22
 
 This release takes in the changes of [v4.5.5-nikque.35](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.md#v455-nikque35) (changes by Toshihiko Okuhara, [Nikque/edax-reversi-AVX#1](https://github.com/Nikque/edax-reversi-AVX/pull/1)). The AVX2 builds no longer use the gather instructions, and the AVX-512 builds use less memory. The scores do not change.

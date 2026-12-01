@@ -2,6 +2,30 @@
 
 [English](RELEASE-NOTES.md)
 
+## v4.5.5-eval2.23
+
+[v4.5.5-nikque.36](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.ja.md#v455-nikque36) の変更を取り込みました。選択なしの完全読みでは、手を読む順番を nikque.33 の前と同じにします（奥原俊彦さんに知らせていただいた遅れの修正）。
+
+**不具合の修正**
+
+- 選択なしの完全読みでは、手を読む順番を nikque.33 の前と同じにしました（nikque.36 と同じです）。ほかの読みは前の版のままです。
+
+**変更**
+
+- ソースの `book.c` の作者に Nikque を足しました。
+
+**互換性**
+
+- `eval.dat` と book のファイル形式は前の版と同じです。
+- 中盤の探索の結果（評価値・ノード数）は前の版と同じです。
+- 選択なしの完全読みでは、ノード数が変わります。評価値と最善手は変わりません。
+
+**未確認**：eval2 での完全読みの速さ（nikque.36 では fforum-40-59 で約 0.94 倍）、Windows の PGO 版と AMD の CPU での速さ、実 book。
+
+[検証記録](docs/validation/eval2.ja.md#v455-eval223)
+
+---
+
 ## v4.5.5-eval2.22
 
 [v4.5.5-nikque.35](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.ja.md#v455-nikque35) の変更を取り込みました（奥原俊彦さんの変更、[Nikque/edax-reversi-AVX#1](https://github.com/Nikque/edax-reversi-AVX/pull/1)）。AVX2 版は gather 命令を使わなくなり、AVX-512 版のメモリが減ります。評価値は変わりません。
