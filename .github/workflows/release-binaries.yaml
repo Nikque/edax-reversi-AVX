@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { os: windows-11-arm, exe: wEdax-arm64.exe, art: release-windows-x64_arm64 }
-          - { os: macos-15, exe: mEdax-arm64, art: release-macos-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -24,7 +23,7 @@ jobs:
           set -e
           one() {
             gh release download "v4.5.5-$1" -R "$GITHUB_REPOSITORY" -p "edax-4.5.5-$1.zip" -D "dl-$1"
-            mkdir "x-$1"; (cd "x-$1" && unzip -q "../dl-$1/edax-4.5.5-$1.zip")
+            mkdir "x-$1"; (cd "x-$1" && python -m zipfile -e "../dl-$1/edax-4.5.5-$1.zip" .)
             gh run download "$2" -R "$GITHUB_REPOSITORY" -n "${{ matrix.art }}" -D "new-$1"
             cp "x-$1/bin/$EXE" old-exe.exe
             cp "$(find "new-$1" -name "$EXE")" new-exe.exe
