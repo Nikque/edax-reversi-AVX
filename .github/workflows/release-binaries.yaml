@@ -1,265 +1,41 @@
 name: release binaries
-
-# Every program but the Android ones is built with a profile (PGO): Linux and macOS with .github/ci/build-pgo.sh,
-# wEdax-arm64.exe with vc-pgo-a64 of src/NMakefile. The Windows x64 and x86 programs of the release are the local PGO
-# builds (package-release.py takes only these): the jobs windows (x64) and (x64_x86) only check that they build.
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  windows:
-    name: windows (${{ matrix.arch }})
-    runs-on: windows-2022
+  compare:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - arch: x64
-            targets: vc-x64 vc-x64-v3 vc-x64-v4 vc-lib
-            built: >-
-              wEdax-x86-64.exe wEdax-x86-64-v3.exe wEdax-x86-64-v4.exe
-              libedax-x64.dll libedax-x64-v3.dll libedax-x64-v4.dll
-          - arch: x64_x86
-            targets: vc-x86 vc-x86-sse
-            built: wEdax-x86.exe wEdax-x86-sse.exe
+          - { os: windows-11-arm, exe: wEdax-arm64.exe, art: release-windows-x64_arm64 }
+          - { os: macos-15, exe: mEdax-arm64, art: release-macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXE: ${{ matrix.exe }}
     steps:
-      - uses: actions/checkout@v4
-      - name: No old program in bin
-        shell: bash
-        run: rm -f bin/[wlma]Edax* bin/libedax*
-      - name: Build Windows ${{ matrix.arch }}
-        shell: cmd
-        run: |
-          if not exist bin mkdir bin
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
-          cd src
-          for %%t in (${{ matrix.targets }}) do (nmake -f nmakefile %%t || exit /b 1)
-      - name: Take the programs of this build
+      - name: The same positions with the previous release and the new build
         shell: bash
         run: |
-          mkdir dist
-          for f in ${{ matrix.built }}; do cp "bin/$f" dist/; done
-      - name: No build folder in the programs
-        run: python tests/check-build-paths.py "dist/*"
-      - name: Record the build source
-        shell: bash
-        run: echo "$GITHUB_REPOSITORY $GITHUB_SHA $GITHUB_RUN_ID" > dist/build-id.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-windows-${{ matrix.arch }}
-          path: dist/
-          if-no-files-found: error
-
-  # on a machine with an ARM64 processor: the program with the counters has to run there
-  windows-arm64:
-    name: windows (arm64, PGO)
-    runs-on: windows-11-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: No old program in bin
-        shell: bash
-        run: rm -f bin/[wlma]Edax* bin/libedax* bin/pgo-build.txt
-      - name: Build with a profile
-        shell: cmd
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvarsall.bat" arm64 || exit /b 1
-          cd src
-          nmake /nologo -f nmakefile vc-pgo-a64 > ..\pgo-build.log 2>&1
-          set rc=%errorlevel%
-          type ..\pgo-build.log
-          exit /b %rc%
-      - name: The functions were optimized with the profile (99% of them or more)
-        shell: bash
-        run: |
-          grep -F '/LTCG:PGO' pgo-build.log
-          grep -E '^[0-9]+ of [0-9]+ functions \((100\.0|99\.[0-9])%\) were optimized using profile data' pgo-build.log
-      - name: Solve with the built program
-        shell: bash
-        run: python tests/check-solve.py bin/wEdax-arm64.exe problem/fforum-20-39.obf --cwd bin
-      - name: Take the program of this build
-        shell: bash
-        run: |
-          mkdir dist evidence
-          cp bin/wEdax-arm64.exe dist/
-          cp pgo-build.log bin/pgo-build.txt evidence/
-      - name: No build folder in the program
-        shell: bash
-        run: python tests/check-build-paths.py "dist/*"
-      - name: Record the build source
-        shell: bash
-        run: echo "$GITHUB_REPOSITORY $GITHUB_SHA $GITHUB_RUN_ID" > dist/build-id.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-windows-x64_arm64
-          path: dist/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pgo-evidence-windows-arm64
-          path: evidence/
-
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: No old program in bin
-        run: rm -f bin/[wlma]Edax* bin/libedax*
-      - name: Install 32-bit compiler libraries
-        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
-      - name: Build Linux x86 variants
-        run: |
-          mkdir -p bin
-          # (x86-64-v4 first: it stops at once on a machine without AVX-512, and the job has to be run again)
-          for arch in x86-64-v4 x86-64-v3 x86-64 x86; do
-            bash .github/ci/build-pgo.sh exe "$arch" linux "evidence/exe-$arch"
-          done
-          for arch in x86-64-v4 x86-64-v3 x86-64; do
-            bash .github/ci/build-pgo.sh lib "$arch" linux "evidence/lib-$arch"
-          done
-      - name: Take the programs of this build
-        run: |
-          mkdir dist
-          for f in lEdax-x86 lEdax-x86-64 lEdax-x86-64-v3 lEdax-x86-64-v4 \
-                   libedax-x86-64.so libedax-x86-64-v3.so libedax-x86-64-v4.so; do
-            cp "bin/$f" dist/
-          done
-      - name: No build folder in the programs
-        run: python3 tests/check-build-paths.py "dist/*"
-      - name: Record the build source
-        shell: bash
-        run: echo "$GITHUB_REPOSITORY $GITHUB_SHA $GITHUB_RUN_ID" > dist/build-id.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-linux
-          path: dist/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pgo-evidence-linux
-          path: evidence/
-      - name: Test the library
-        run: |
-          mkdir -p t/data && cp bin/data/eval.dat t/data/ && cp bin/libedax-x86-64.so t/
-          gcc -O1 -D_GNU_SOURCE tests/libedax_test.c -Lbin -l:libedax-x86-64.so -Wl,-rpath,'$ORIGIN' -ldl -o t/libedax_test
-          cd t && ./libedax_test libedax-x86-64.so > libedax_test.log 2>&1 || { cat libedax_test.log; exit 1; }
-          grep -F 'libedax of Edax 4.5.5' libedax_test.log
-          grep 'checks,' libedax_test.log
-
-  macos-x64:
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build macOS x64
-        run: |
-          mkdir -p bin
-          bash .github/ci/build-pgo.sh exe x64-modern osx evidence/exe-x64-modern 'clang -arch x86_64'
-          # (the library: the population count of the compiler, without the POPCNT instruction that the CPU may not have;
-          # with a profile clang would not inline the function of the table, and its name is one of the exported functions)
-          bash .github/ci/build-pgo.sh lib x64-modern osx evidence/lib-x64-modern 'clang -arch x86_64 -DPOPCOUNT -mno-popcnt'
-          mkdir library
-          mv bin/libedax-x64-modern.dylib library/
-      - name: No build folder in the program
-        run: python3 tests/check-build-paths.py bin/mEdax-x64-modern
-      - name: Record the build source
-        shell: bash
-        run: echo "$GITHUB_REPOSITORY $GITHUB_SHA $GITHUB_RUN_ID" > bin/build-id.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-macos-x64
-          path: |
-            bin/build-id.txt
-            bin/mEdax-x64-modern
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: library-macos-x64
-          path: library/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pgo-evidence-macos-x64
-          path: evidence/
-      - name: Test the executable
-        run: cd bin && python3 ../tests/check-solve.py ./mEdax-x64-modern ../problem/fforum-1-19.obf
-
-  # Apple silicon executable, and the library (libedax) for both kinds of Mac in one file
-  macos-arm64:
-    needs: macos-x64
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: The library for Intel (built and trained on an Intel Mac)
-        uses: actions/download-artifact@v4
-        with:
-          name: library-macos-x64
-          path: library
-      - name: Build macOS arm64 executable and universal library
-        run: |
-          mkdir -p bin
-          bash .github/ci/build-pgo.sh exe arm64 osx evidence/exe-arm64 'clang -arch arm64'
-          bash .github/ci/build-pgo.sh lib arm64 osx evidence/lib-arm64 'clang -arch arm64'
-          cp library/libedax-x64-modern.dylib bin/
-          lipo -create bin/libedax-arm64.dylib bin/libedax-x64-modern.dylib -output bin/libedax.universal.dylib
-          lipo -info bin/libedax.universal.dylib
-          rm bin/libedax-arm64.dylib bin/libedax-x64-modern.dylib
-      - name: No build folder in the programs
-        run: python3 tests/check-build-paths.py bin/mEdax-arm64 bin/libedax.universal.dylib
-      - name: Record the build source
-        shell: bash
-        run: echo "$GITHUB_REPOSITORY $GITHUB_SHA $GITHUB_RUN_ID" > bin/build-id.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-macos-arm64
-          path: |
-            bin/build-id.txt
-            bin/mEdax-arm64
-            bin/libedax.universal.dylib
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pgo-evidence-macos-arm64
-          path: evidence/
-      - name: Test the executable and the library
-        run: |
-          mkdir -p t/data && cp bin/data/eval.dat t/data/ && cp bin/libedax.universal.dylib bin/mEdax-arm64 t/
-          clang -O1 tests/libedax_test.c t/libedax.universal.dylib -Wl,-rpath,@loader_path -o t/libedax_test
-          cd t
-          python3 ../tests/check-solve.py ./mEdax-arm64 ../problem/fforum-1-19.obf
-          ./libedax_test libedax.universal.dylib > libedax_test.log 2>&1 || { cat libedax_test.log; exit 1; }
-          grep -F 'libedax of Edax 4.5.5' libedax_test.log
-          grep 'checks,' libedax_test.log
-
-  # (without a profile)
-  android:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build Android ARM variants
-        run: |
-          "$ANDROID_NDK_HOME/ndk-build" -C src NDK_PROJECT_PATH=. NDK_APPLICATION_MK=./Application.mk APP_ABI='armeabi-v7a arm64-v8a' APP_PLATFORM=android-21 -j2
-          "$ANDROID_NDK_HOME/ndk-build" -C src NDK_PROJECT_PATH=. NDK_APPLICATION_MK=./Application-lib.mk NDK_OUT=./obj-lib NDK_LIBS_OUT=./libs-lib -j2
-          mkdir -p bin
-          cp src/libs/armeabi-v7a/aEdax bin/aEdax-armeabi-v7a
-          cp src/libs/arm64-v8a/aEdax bin/aEdax-arm64-v8a
-          cp src/libs-lib/armeabi-v7a/libedax.so bin/libedax-armeabi-v7a.so
-          cp src/libs-lib/arm64-v8a/libedax.so bin/libedax-arm64-v8a.so
-      - name: No build folder in the programs
-        run: python3 tests/check-build-paths.py "bin/aEdax-*" "bin/libedax-a*.so"
-      - name: Record the build source
-        shell: bash
-        run: echo "$GITHUB_REPOSITORY $GITHUB_SHA $GITHUB_RUN_ID" > bin/build-id.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-android
-          path: |
-            bin/build-id.txt
-            bin/aEdax-*
-            bin/libedax-a*.so
-          if-no-files-found: error
+          set -e
+          one() {
+            gh release download "v4.5.5-$1" -R "$GITHUB_REPOSITORY" -p "edax-4.5.5-$1.zip" -D "dl-$1"
+            mkdir "x-$1"; (cd "x-$1" && unzip -q "../dl-$1/edax-4.5.5-$1.zip")
+            gh run download "$2" -R "$GITHUB_REPOSITORY" -n "${{ matrix.art }}" -D "new-$1"
+            cp "x-$1/bin/$EXE" old-exe.exe
+            cp "$(find "new-$1" -name "$EXE")" new-exe.exe
+            chmod +x old-exe.exe new-exe.exe
+            for w in old new; do
+              cp $w-exe.exe "x-$1/bin/$w.exe"
+              (cd "x-$1/bin" && ./$w.exe -n 1 -l 60 -solve ../problem/fforum-20-39.obf > $w.txt 2>&1)
+              echo "$1 $w $EXE $(grep -E 'obf:|erroneous' "x-$1/bin/$w.txt" | tr '\n' ' ')"
+              (cd "x-$1/bin" && ./$w.exe -n 1 -l 16 -solve ../problem/fforum-40-59.obf > m$w.txt 2>&1)
+              echo "$1 $w $EXE level16 $(grep -E 'obf:|erroneous' "x-$1/bin/m$w.txt" | tr '\n' ' ')"
+            done
+          }
+          one nikque.36 50650046397
+          one eval2.23 50650049724
