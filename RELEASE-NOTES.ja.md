@@ -2,6 +2,30 @@
 
 [English](RELEASE-NOTES.md)
 
+## v4.5.5-eval2.24
+
+[v4.5.5-nikque.37](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.ja.md#v455-nikque37) の変更を取り込みました。SSE2 のない古い CPU（Pentium III、Athlon XP など）で、`wEdax-x86.exe` の探索が非常に遅くなる不具合の修正です。SSE2 のある CPU では、探索の結果は前の版と同じです。
+
+**不具合の修正**
+
+- SSE2 のない CPU で `wEdax-x86.exe` を使うと、中盤の枝刈り（ProbCut）がほとんど働きませんでした（nikque.37 と同じ不具合です）。eval2 では、6 局面を深さ 12 で探索すると、ノード数が 913,870 のところ、約 8 倍の 7,586,107 になっていました。
+
+**変更**
+
+- Linux・macOS の実行ファイルとライブラリ、`wEdax-arm64.exe` も、PGO 付きでビルドしました。前の版では PGO なしでした。
+- Android の実行ファイルとライブラリは、前の版と同じく PGO なしです。
+
+**互換性**
+
+- `eval.dat` と book のファイル形式は前の版と同じです。
+- 探索の結果（評価値・ノード数）は前の版と同じです。SSE2 のない CPU の `wEdax-x86.exe` だけは変わります。
+
+**未確認**：SSE2 のない実機での動作（SSE2 のある CPU で、SSE2 がない場合の処理に切り替えて確かめました）、PGO 付きにした Linux・macOS・ARM64 版の速さ、Android の実機での動作。
+
+[検証記録](docs/validation/eval2.ja.md#v455-eval224)
+
+---
+
 ## v4.5.5-eval2.23
 
 [v4.5.5-nikque.36](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.ja.md#v455-nikque36) の変更を取り込みました。選択なしの完全読みでは、手を読む順番を nikque.33 の前と同じにします（奥原俊彦さんに知らせていただいた遅れの修正）。

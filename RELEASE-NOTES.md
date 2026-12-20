@@ -2,6 +2,30 @@
 
 [日本語](RELEASE-NOTES.ja.md)
 
+## v4.5.5-eval2.24
+
+This release takes in the changes of [v4.5.5-nikque.37](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.md#v455-nikque37): on old CPUs without SSE2 (Pentium III, Athlon XP and others), searches of `wEdax-x86.exe` were very slow. On a CPU with SSE2, the search results are the same as in the previous version.
+
+**Fixes**
+
+- On a CPU without SSE2, `wEdax-x86.exe` pruned almost nothing in the midgame (ProbCut), as in nikque.37. With eval2, a search of 6 positions to depth 12 took 7,586,107 nodes instead of 913,870, about 8 times as many.
+
+**Changes**
+
+- The Linux and macOS executables and libraries and `wEdax-arm64.exe` are now PGO builds too. In the previous version they were built without PGO.
+- The Android executables and libraries are still built without PGO, as in the previous version.
+
+**Compatibility**
+
+- `eval.dat` and the book file format are the same as in the previous version.
+- The search results (scores and node counts) are the same as in the previous version, except those of `wEdax-x86.exe` on a CPU without SSE2.
+
+**Not checked**: a real CPU without SSE2 (checked on a CPU with SSE2, switched to the code for CPUs without it), the speed of the Linux, macOS and ARM64 builds with PGO, Android devices.
+
+[Tests and measurements](docs/validation/eval2.en.md#v455-eval224)
+
+---
+
 ## v4.5.5-eval2.23
 
 This release takes in the changes of [v4.5.5-nikque.36](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.md#v455-nikque36). Exact searches to the end with no selectivity order the moves as before nikque.33 (a fix of a slowdown reported by Toshihiko Okuhara).

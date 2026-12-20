@@ -1,5 +1,27 @@
 # eval2 tests and measurements
 
+## v4.5.5-eval2.24
+
+Tests of the fix of `get_moves_mmx` in `src/board_mmx.c`. Windows, MSVC, one thread, AMD Zen 5.
+
+- Cause: MSVC moved the MMX instructions that take out the result after `_mm_empty()`. The x87 registers stayed in use, and floating-point numbers were not computed correctly after that.
+- The function is used only when `wEdax-x86.exe` (`/arch:IA32`) runs on a CPU without SSE2.
+- Fix: the result is stored in memory first, and read as integers after `_mm_empty()`.
+- Test builds searched with the detection of the CPU changed to "no SSE2" and "no SSE2 and no MMX" (6 positions, depth 12).
+
+| Detection of the CPU | Source of the previous version | This version |
+|---|---|---|
+| Unchanged (with SSE2) | 913,870 | 913,870 |
+| No SSE2 | 7,586,107 | 913,870 |
+| No SSE2 and no MMX | 913,870 | 913,870 |
+
+- The MMX instructions after `emms` were counted in the machine code of the PGO builds: one place with the source of the previous version, 0 in this version.
+- The regression tests all passed (AVX-512, x86-sse, x86, and x86 with the detection of the CPU changed to "no SSE2").
+- No real CPU without SSE2 was used.
+- GitHub Actions builds the Linux, macOS and ARM64 programs with PGO (`.github/ci/build-pgo.sh`, and `vc-pgo-a64` of `src/NMakefile`). The jobs check that the executables solve fforum-20-39 without an error and that the API test of the libraries has no failure. On Linux and macOS, they also check that the training build and the final build take the same number of nodes.
+
+---
+
 ## v4.5.5-eval2.23
 
 - The fix of the move ordering of nikque.36 is taken in.
