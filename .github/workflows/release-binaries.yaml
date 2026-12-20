@@ -1,5 +1,8 @@
 name: release binaries
 
+# Every program but the Android ones is built with a profile (PGO): Linux and macOS with .github/ci/build-pgo.sh,
+# wEdax-arm64.exe with vc-pgo-a64 of src/NMakefile. The Windows x64 and x86 programs of the release are the local PGO
+# builds (package-release.py takes only these): the jobs windows (x64) and (x64_x86) only check that they build.
 on:
   workflow_dispatch:
 
@@ -22,9 +25,6 @@ jobs:
           - arch: x64_x86
             targets: vc-x86 vc-x86-sse
             built: wEdax-x86.exe wEdax-x86-sse.exe
-          - arch: x64_arm64
-            targets: vc-a64
-            built: wEdax-arm64.exe
     steps:
       - uses: actions/checkout@v4
       - name: No old program in bin
@@ -53,8 +53,58 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # on a machine with an ARM64 processor: the program with the counters has to run there
+  windows-arm64:
+    name: windows (arm64, PGO)
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: No old program in bin
+        shell: bash
+        run: rm -f bin/[wlma]Edax* bin/libedax* bin/pgo-build.txt
+      - name: Build with a profile
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvarsall.bat" arm64 || exit /b 1
+          cd src
+          nmake /nologo -f nmakefile vc-pgo-a64 > ..\pgo-build.log 2>&1
+          set rc=%errorlevel%
+          type ..\pgo-build.log
+          exit /b %rc%
+      - name: Every function was optimized with the profile
+        shell: bash
+        run: |
+          grep -F '/LTCG:PGO' pgo-build.log
+          grep -F '(100.0%) were optimized using profile data' pgo-build.log
+      - name: Solve with the built program
+        shell: bash
+        run: python tests/check-solve.py bin/wEdax-arm64.exe problem/fforum-20-39.obf --cwd bin
+      - name: Take the program of this build
+        shell: bash
+        run: |
+          mkdir dist evidence
+          cp bin/wEdax-arm64.exe dist/
+          cp pgo-build.log bin/pgo-build.txt evidence/
+      - name: No build folder in the program
+        shell: bash
+        run: python tests/check-build-paths.py "dist/*"
+      - name: Record the build source
+        shell: bash
+        run: echo "$GITHUB_REPOSITORY $GITHUB_SHA $GITHUB_RUN_ID" > dist/build-id.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64_arm64
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgo-evidence-windows-arm64
+          path: evidence/
+
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: No old program in bin
@@ -64,11 +114,12 @@ jobs:
       - name: Build Linux x86 variants
         run: |
           mkdir -p bin
-          for arch in x86 x86-64 x86-64-v3 x86-64-v4; do
-            make -C src build ARCH="$arch" COMP=gcc OS=linux
+          # (x86-64-v4 first: it stops at once on a machine without AVX-512, and the job has to be run again)
+          for arch in x86-64-v4 x86-64-v3 x86-64 x86; do
+            bash .github/ci/build-pgo.sh exe "$arch" linux "evidence/exe-$arch"
           done
-          for arch in x86-64 x86-64-v3 x86-64-v4; do
-            make -C src libbuild ARCH="$arch" COMP=gcc OS=linux
+          for arch in x86-64-v4 x86-64-v3 x86-64; do
+            bash .github/ci/build-pgo.sh lib "$arch" linux "evidence/lib-$arch"
           done
       - name: Take the programs of this build
         run: |
@@ -87,6 +138,10 @@ jobs:
           name: release-linux
           path: dist/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgo-evidence-linux
+          path: evidence/
       - name: Test the library
         run: |
           mkdir -p t/data && cp bin/data/eval.dat t/data/ && cp bin/libedax-x86-64.so t/
@@ -97,12 +152,18 @@ jobs:
 
   macos-x64:
     runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Build macOS x64
         run: |
           mkdir -p bin
-          make -C src build ARCH=x64-modern COMP=clang OS=osx CC='clang -arch x86_64'
+          bash .github/ci/build-pgo.sh exe x64-modern osx evidence/exe-x64-modern 'clang -arch x86_64'
+          # (the library: the population count of the compiler, without the POPCNT instruction that the CPU may not have;
+          # with a profile clang would not inline the function of the table, and its name is one of the exported functions)
+          bash .github/ci/build-pgo.sh lib x64-modern osx evidence/lib-x64-modern 'clang -arch x86_64 -DPOPCOUNT -mno-popcnt'
+          mkdir library
+          mv bin/libedax-x64-modern.dylib library/
       - name: No build folder in the program
         run: python3 tests/check-build-paths.py bin/mEdax-x64-modern
       - name: Record the build source
@@ -115,20 +176,36 @@ jobs:
             bin/build-id.txt
             bin/mEdax-x64-modern
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: library-macos-x64
+          path: library/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgo-evidence-macos-x64
+          path: evidence/
       - name: Test the executable
         run: cd bin && python3 ../tests/check-solve.py ./mEdax-x64-modern ../problem/fforum-1-19.obf
 
   # Apple silicon executable, and the library (libedax) for both kinds of Mac in one file
   macos-arm64:
+    needs: macos-x64
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: The library for Intel (built and trained on an Intel Mac)
+        uses: actions/download-artifact@v4
+        with:
+          name: library-macos-x64
+          path: library
       - name: Build macOS arm64 executable and universal library
         run: |
           mkdir -p bin
-          make -C src build ARCH=arm64 COMP=clang OS=osx CC='clang -arch arm64'
-          make -C src libbuild ARCH=arm64 COMP=clang OS=osx CC='clang -arch arm64'
-          make -C src libbuild ARCH=x64-modern COMP=clang OS=osx CC='clang -arch x86_64'
+          bash .github/ci/build-pgo.sh exe arm64 osx evidence/exe-arm64 'clang -arch arm64'
+          bash .github/ci/build-pgo.sh lib arm64 osx evidence/lib-arm64 'clang -arch arm64'
+          cp library/libedax-x64-modern.dylib bin/
           lipo -create bin/libedax-arm64.dylib bin/libedax-x64-modern.dylib -output bin/libedax.universal.dylib
           lipo -info bin/libedax.universal.dylib
           rm bin/libedax-arm64.dylib bin/libedax-x64-modern.dylib
@@ -145,6 +222,10 @@ jobs:
             bin/mEdax-arm64
             bin/libedax.universal.dylib
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgo-evidence-macos-arm64
+          path: evidence/
       - name: Test the executable and the library
         run: |
           mkdir -p t/data && cp bin/data/eval.dat t/data/ && cp bin/libedax.universal.dylib bin/mEdax-arm64 t/
@@ -155,6 +236,7 @@ jobs:
           grep -F 'libedax of Edax 4.5.5' libedax_test.log
           grep 'checks,' libedax_test.log
 
+  # (without a profile)
   android:
     runs-on: ubuntu-24.04
     steps:
