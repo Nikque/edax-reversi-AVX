@@ -14,7 +14,8 @@ eval2・Heath（旧名 newedax）の各版は、同じ行の nikque の版の変
 
 | nikque | eval2 | Heath (newedax) |
 |---|---|---|
-| nikque.36 | eval2.23 | heath.23 |
+| nikque.37 | eval2.24 | — |
+| nikque.36 | eval2.23 | heath.23・heath.24 |
 | nikque.35 | eval2.22 | heath.22 |
 | nikque.34 | eval2.21 | heath.21 |
 | nikque.33 | eval2.20 | heath.20 |
@@ -44,6 +45,33 @@ eval2・Heath（旧名 newedax）の各版は、同じ行の nikque の版の変
 ---
 
 # nikque 系列
+
+## v4.5.5-nikque.37
+
+SSE2 のない古い CPU（Pentium III、Athlon XP など）で、`wEdax-x86.exe` の探索が非常に遅くなる不具合を直しました。SSE2 のある CPU では、探索の結果は前の版と同じです。
+
+**不具合の修正**
+
+- SSE2 のない CPU で `wEdax-x86.exe` を使うと、中盤の枝刈り（ProbCut）がほとんど働きませんでした。6 局面を深さ 12 で探索すると、ノード数が 975,351 のところ、約 8 倍の 8,020,044 になっていました。同じ level の探索に、ずっと長い時間がかかっていました。
+- 原因は、打てる手を調べる MMX の関数です。この関数の後で、小数の計算が正しくできない状態になっていました。関数の終わり方を直しました。
+- SSE2 のある CPU では、この関数を使いません。探索の結果は変わりません。
+- `wEdax-x86.exe` のほかの実行ファイルとライブラリでは、この不具合は起きません。
+
+**変更**
+
+- Linux・macOS の実行ファイルとライブラリ、`wEdax-arm64.exe` も、PGO 付きでビルドしました。前の版では PGO なしでした。
+- Android の実行ファイルとライブラリは、前の版と同じく PGO なしです。
+
+**互換性**
+
+- `eval.dat` と book のファイル形式は前の版と同じです。
+- 探索の結果（評価値・ノード数）は前の版と同じです。SSE2 のない CPU の `wEdax-x86.exe` だけは変わります。
+
+**未確認**：SSE2 のない実機での動作（SSE2 のある CPU で、SSE2 がない場合の処理に切り替えて確かめました）、PGO 付きにした Linux・macOS・ARM64 版の速さ、Android の実機での動作。
+
+[検証記録](docs/validation/nikque.ja.md#v455-nikque37)
+
+---
 
 ## v4.5.5-nikque.36
 

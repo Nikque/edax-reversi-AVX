@@ -14,7 +14,8 @@ Each eval2 and Heath (formerly newedax) version contains all changes of the nikq
 
 | nikque | eval2 | Heath (newedax) |
 |---|---|---|
-| nikque.36 | eval2.23 | heath.23 |
+| nikque.37 | eval2.24 | — |
+| nikque.36 | eval2.23 | heath.23, heath.24 |
 | nikque.35 | eval2.22 | heath.22 |
 | nikque.34 | eval2.21 | heath.21 |
 | nikque.33 | eval2.20 | heath.20 |
@@ -44,6 +45,33 @@ Each eval2 and Heath (formerly newedax) version contains all changes of the nikq
 ---
 
 # nikque line
+
+## v4.5.5-nikque.37
+
+On old CPUs without SSE2 (Pentium III, Athlon XP and others), searches of `wEdax-x86.exe` were very slow. This version fixes that. On a CPU with SSE2, the search results are the same as in the previous version.
+
+**Fixes**
+
+- On a CPU without SSE2, `wEdax-x86.exe` pruned almost nothing in the midgame (ProbCut). A search of 6 positions to depth 12 took 8,020,044 nodes instead of 975,351, about 8 times as many. Searches at the same level took much longer than they should.
+- The cause was the MMX function that finds the legal moves: after it, floating-point numbers were not computed correctly. The end of the function is fixed.
+- A CPU with SSE2 does not use this function. Its search results do not change.
+- The other executables and the libraries do not have this problem.
+
+**Changes**
+
+- The Linux and macOS executables and libraries and `wEdax-arm64.exe` are now PGO builds too. In the previous version they were built without PGO.
+- The Android executables and libraries are still built without PGO, as in the previous version.
+
+**Compatibility**
+
+- `eval.dat` and the book file format are the same as in the previous version.
+- The search results (scores and node counts) are the same as in the previous version, except those of `wEdax-x86.exe` on a CPU without SSE2.
+
+**Not checked**: a real CPU without SSE2 (checked on a CPU with SSE2, switched to the code for CPUs without it), the speed of the Linux, macOS and ARM64 builds with PGO, Android devices.
+
+[Tests and measurements](docs/validation/nikque.en.md#v455-nikque37)
+
+---
 
 ## v4.5.5-nikque.36
 
