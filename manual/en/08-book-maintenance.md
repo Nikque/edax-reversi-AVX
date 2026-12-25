@@ -386,7 +386,7 @@ The positions whose level searches less deep than the level of the book get the 
 
 ### book feed-hash
 
-This loads the book's scores from the current board position onwards into the search hash table, so that the next search can use the book's values. Nothing is printed.
+This loads the book's scores from the current board position onwards into the search hash table, so that the next search can use the book's values. They are stored with a selectivity of at most 99%, so a 100% search does not take them as its result. Nothing is printed.
 
 ## 8.8 Extracting data from the book
 

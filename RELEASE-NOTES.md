@@ -2,6 +2,45 @@
 
 [日本語](RELEASE-NOTES.ja.md)
 
+## Next version (after eval2.24)
+
+A search that is stopped no longer reports as 100% a score that it has not finished checking. Other problems are fixed too.
+
+**Fixes: scores and selectivity**
+
+- When a 100% endgame search ran out of time or was stopped with `stop`, it could report the score of its first move as 100% although the other moves had not been searched. Another move was sometimes better. A score is now reported as 100% only when all the moves have been searched. Otherwise the depth and the selectivity are those of the last search that was completed. The way the move and the score are chosen does not change. This holds for games, `hint`, NBoard, GTP, XBoard, Cassio, GGS and libedax.
+- The progress lines (`-verbose 3`, Cassio) are fixed in the same way.
+- With two or more threads, one thread could stop alone when the time ran out. A node with moves that had not been searched was then stored in the hash table as complete. All the threads now stop together.
+- An exact search could use the values stored by `book feed-hash` as 100% values. They are now stored with a selectivity of at most 99%.
+- In the midgame, the value at depth 4 of a node without a legal move was stored as 100% although it came from a selective search. This does not affect the results of exact searches.
+
+**Fixes: parallel search and time**
+
+- A thread that helped another one while waiting for its own helpers kept its node locked. The other threads of the node could not record a better move, and the previous move could be played when the time ran out.
+- When pondering started late, it could search a board on which the next move was being played, or the time of the move could be lost.
+- After a wrong guess in pondering, Edax waited about 16 ms even if the search had already stopped. The time spent waiting was not deducted from the clock either.
+
+**Fixes: output, protocols and exit**
+
+- Extra lines (such as `*** SEARCH STILL RUNNING ? ***`) could appear on the standard output when the time ran out.
+- The total time of `-solve` and similar commands could include the time since the computer was started (when a position ran out of time).
+- The node count of a progress line could be that of one thread only. The list of settings showed the sorting depths of `all` and `cut` under each other's name. The end of the line of each iteration was not written until the next line.
+- Cassio: searching again a position without a legal move could crash. Stopping at once a repeated search could leave the result of the previous position.
+- GGS: when a board message was cut and its rest arrived more than 50 ms later, the move was not played. When the end of a match was announced after the start of the next one, the next match was treated as finished.
+- Systems other than Windows: when the GGS connection was lost, Edax could end without saving the book, or wait for the standard input and never end.
+- macOS: the deprecated spin lock functions are replaced. The Intel build needs macOS 10.12 or later, the Apple silicon build macOS 11 or later.
+
+**Compatibility**
+
+- `eval.dat` and the book file format are the same as in eval2.24.
+- The scores of exact searches are the same. The node counts with one thread are the same on FFO 20 to 39. In the midgame (level 18, 60 positions) the scores are the same and the node count changes by 0.001% (because of the value at depth 4).
+
+**Checks**: 104 positions with 20 to 26 empties were stopped by the time limit or by `stop` (1 and 4 threads). The previous version reported 100% 602 times, and the score was wrong 23 times. This version reported 100% 492 times, always with the right score.
+
+**Not checked**: running on Linux and macOS (the Linux code was only checked for syntax).
+
+---
+
 ## v4.5.5-eval2.24
 
 This release takes in the changes of [v4.5.5-nikque.37](https://github.com/Nikque/edax-reversi-AVX/blob/edax-4.5.5-fixes/RELEASE-NOTES.md#v455-nikque37): on old CPUs without SSE2 (Pentium III, Athlon XP and others), searches of `wEdax-x86.exe` were very slow. On a CPU with SSE2, the search results are the same as in the previous version.
