@@ -117,7 +117,7 @@ static bool get_helper(Node *master, Node *node, Move *move)
 	if (master) {
 		if (ybwc_load(&master->is_waiting) && !ybwc_load(&master->is_helping)) { // (tested again under the lock)
 			lock(master);
-			if (master->n_slave && master->is_waiting && !master->is_helping) {
+			if (master->n_slave && master->is_waiting && !master->is_helping && !master->search->stop) { // (stopped: what is below this node is not needed any more)
 				master->is_helping = true;
 				task = &master->help;
 				task_init(task) ;
@@ -200,6 +200,19 @@ bool node_split(Node *node, Move *move)
 	return false;
 }
 
+/** Stop the slaves of a node whose scores are not needed any more: a cut was found, or its search is stopped (node locked). */
+static void node_stop_unneeded_slaves(Node *node)
+{
+	int i;
+
+	if ((node->alpha >= node->beta || node->search->stop) && node->n_slave) {
+		for (i = 0; i < node->n_slave; ++i) {
+			search_stop_all(node->slave[i], STOP_PARALLEL_SEARCH);
+			YBWC_STATS(atomic_add(&statistics.n_stopped_slave, 1);)
+		}
+	}
+}
+
 /**
  * @brief Wait for slaves termination.
  *
@@ -212,16 +225,9 @@ bool node_split(Node *node, Move *move)
  */
 void node_wait_slaves(Node* node)
 {
-	int i;
-
 	lock(node);
 	// stop slaves ?
-	if ((node->alpha >= node->beta || node->search->stop) && node->n_slave) {
-		for (i = 0; i < node->n_slave; ++i) {
-			search_stop_all(node->slave[i], STOP_PARALLEL_SEARCH);
-			YBWC_STATS(atomic_add(&statistics.n_stopped_slave, 1);)
-		}
-	}
+	node_stop_unneeded_slaves(node);
 
 	// wait slaves
 	YBWC_STATS(atomic_add(&statistics.n_waited_slave, node->n_slave > 0);)
@@ -232,12 +238,21 @@ void node_wait_slaves(Node* node)
 
 		if (node->is_helping) {
 			assert(node->help.run);
+			// The node is not locked during the help task, which may be long: its slaves can end their moves meanwhile
+			// (at the root they record a better move: it was lost when the time ended before the end of the help task).
+			// is_helping stays set, so no other help task is lent, and the slave that is helped cannot leave the node
+			// before the end of the help task.
+			unlock(node);
 			task_search(&node->help);
+			lock(node);
 			task_free(&node->help);
 			node->is_helping = false;
 		} else {
 			node->is_waiting = false;
 		}
+		// a slave may have found a cut, or the search have been stopped, since the last test: the search of this thread
+		// is at this node, so whatever stops it makes the other slaves of the node useless
+		node_stop_unneeded_slaves(node);
 	}
 
 	// wake-up master thread!
