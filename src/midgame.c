@@ -895,7 +895,9 @@ int NWS_midgame(Search *search, const int alpha, int depth, Node *parent)
 		// hack: an endgame node of DEPTH_MIDGAME_TO_ENDGAME is exact, its moves being searched by NWS_endgame; not after
 		// a pass, whose search stays here at the same depth and may be cut by probcut: stored as exact, that score was
 		// taken by the exact search after a selective one (a wrong score at level 60 from 17 empties on)
-		if ((search->eval.n_empties <= depth) ? (depth <= DEPTH_MIDGAME_TO_ENDGAME && !movelist_is_empty(&movelist)) : depth <= 4)
+		// (the same for the depth of 4: after a pass the other side is searched at depth 4, where probcut is used, so the
+		// node that passed is not exact either)
+		if (depth <= ((search->eval.n_empties <= depth) ? DEPTH_MIDGAME_TO_ENDGAME : 4) && !movelist_is_empty(&movelist))
 			hash_data.data.wl.c.selectivity = NO_SELECTIVITY;
 		else hash_data.data.wl.c.selectivity = search->selectivity;
 		hash_data.data.wl.c.depth = depth;
