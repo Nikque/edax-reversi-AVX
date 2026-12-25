@@ -294,7 +294,7 @@ void node_update(Node* node, Move *move)
 		node->bestscore = score;
 		node->bestmove = move->x;
 		if (node->height == 0 && !search->lazy_helper) { // (a helper searches the root too, but only for the hash table)
-			record_best_move(search, move, node->alpha, node->beta, node->depth);
+			record_best_move(search, move, node->alpha, node->beta, node->depth, false);
 			search->result->n_moves_left--;
 		}
 		if (score > node->alpha) ybwc_store(&node->alpha, score);
@@ -493,7 +493,7 @@ void task_search(Task *task)
 			node->bestscore = move->score;
 			node->bestmove = move->x;
 			if (node->height == 0) {
-				record_best_move(search, move, alpha, node->beta, node->depth);
+				record_best_move(search, move, alpha, node->beta, node->depth, false);
 				search->result->n_moves_left--;
 				if (search->options.verbosity == 4) pv_debug(search, move, stdout);
 			}
