@@ -4,6 +4,75 @@ Tests and measurements done for each version, moved without changes from the for
 
 For what changed, see the [release notes](../../RELEASE-NOTES.md). "Above" and "below" in the text refer to positions in the former document.
 
+## v4.5.5-nikque.38
+
+Tests and measurements of the fixes of the scores of stopped searches, and of the faster commands and smaller memory for large books. Windows 11, Ryzen 9 9950X (other programs were running on the PC).
+
+**Same results**: "before" is the source without the faster code (with the same fixes), "after" is this version. Both are builds without PGO.
+
+| What was compared | Conditions | Result |
+|---|---|---|
+| Books grown, maintained and merged (16 cases) | 1, 2, 4, 9 and 12 threads; also x64, x86-64-v3, x86 and x86-sse (4 threads) | The saved books are the same to the byte, except for their date |
+| Output of 130 `book` commands and the 47 files that they write | 1 and 4 threads | Same |
+| 481 `book` analysis commands | 4 threads | Same |
+| Output of 418 `base` commands and the 275 files that they write | 1, 4 and 12 threads | Same |
+| 107 lines of `count` and `perft` | 1, 4 and 12 threads | Same |
+| Books of the previous version read by this one, and books of this version read by v4.5.5-nikque.37 | 57 books | They load, with the same contents |
+| 800 damaged books | 1 and 4 threads | The same ones load (352) and are refused (448) |
+| `book fix` and save of a book of 521.6 million positions (23.0 GB) | 9 threads | The same to the byte, except for the date |
+| Node counts (fforum-20-39; 60 midgame positions at level 18) | 1 thread | 93,902,393 and 1,425,493,734; scores and lines are the same |
+
+**Time and memory**: the release build of v4.5.5-nikque.37 and the PGO build of nikque.38, both x86-64-v4.
+
+A book of 19.1 million positions (a file of 842 MB, `n-tasks = 4`):
+
+| Operation | nikque.37 | nikque.38 |
+|---|---|---|
+| Loading | 2.7 s | 1.2 s |
+| One negamax | 2.7 s | 0.8 s |
+| `book fix` | 18.2 s | 3.3 s |
+| `book reduce 4 8` | 6.1 s | 2.1 s |
+| `book prune` (`book depth 24`) | 4.6 s | 2.0 s |
+| `book subtree` (`f5d6`) | 8.0 s | 2.2 s |
+| `book deviate3 4 8 export` (`leaf`) | 12.9 s | 5.4 s |
+| `book export` | 9.2 s | 1.0 s |
+| `book import` | 60.3 s | 16.8 s |
+| `book check` (300,000 games) | 6.7 s | 0.6 s |
+| `book extract all` | 35.8 s | 10.1 s |
+| Memory after loading | 1,002 MiB | 770 MiB |
+| Peak memory (`book import`) | 3,021 MiB | 1,745 MiB |
+
+300,000 games (`n-tasks = 4`; includes about 0.1 seconds of startup):
+
+| Operation | nikque.37 | nikque.38 |
+|---|---|---|
+| txt to ggf | 3.9 s | 0.5 s |
+| ggf to txt | 2.4 s | 0.5 s |
+| sgf to ggf | 5.4 s | 0.6 s |
+| pgn to txt | 2.7 s | 0.8 s |
+| txt to pgn | 3.6 s | 0.5 s |
+| wtb to txt | 0.5 s | 0.2 s |
+| `base compare` | 8.8 s | 1.0 s |
+
+- The figures of the two tables above are medians of 2 to 8 runs.
+- For the book of 521.6 million positions, see [9.3 of the manual](../../manual/en/09-large-books.md).
+- When the file is on a hard disk and not in the cache of Windows, loading a book of 2.3 GB went from 33 to 25 seconds.
+
+**GGS** (both versions with a fake local server, 2 threads)
+
+| Case | Before the fix | This version |
+|---|---|---|
+| The next match begins while Edax thinks (4 runs) | Noticed after 20.1 to 57.6 seconds, and the move of the old match was sent | Noticed after 0.12 to 0.14 seconds, no move sent |
+| 1 second left, from 40 empties to the end (4 games) | Out of time in 2 games | Never out of time |
+| After a new connection, the end of the previous match arrives late (3 cases) | Edax opens itself to other matches during the match | It does not |
+| After a new connection, the moves sent do not lead to the board (12 cases) | Another position is searched | The board sent is searched |
+
+The 85 cases of the regression tests (`tests/regression.c`) passed, except for one that this configuration does not have (`last-empty-diagonals`). They include new cases for book files, lack of memory, the clock and GGS. The other tests of `tests/` (290 checks of the API, 557 cases of `book-learn`, `protocol-io`, `cassio-eof`) had no failure.
+
+- GitHub Actions builds the Linux, macOS and ARM64 programs with PGO. They were not run on this PC: the Linux and macOS code was only checked for syntax, and the ARM64 program was only built with MSVC.
+
+---
+
 ## v4.5.5-nikque.37
 
 Tests of the fix of `get_moves_mmx` in `src/board_mmx.c`. Windows, MSVC, one thread, AMD Zen 5.

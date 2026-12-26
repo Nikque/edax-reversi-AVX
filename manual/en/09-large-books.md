@@ -10,20 +10,20 @@ The figures are measurements from the test records (`docs/validation/`). **Each 
 
 | What | Size |
 |---|---|
-| The book (in memory) | About 50 bytes per position, links included. 30.6 GiB for 657 million positions |
+| The book (in memory) | About 37 bytes per position, links included. 18.3 GiB for 521.6 million positions (about 50 bytes up to v4.5.5-nikque.37) |
 | The book file | About 44 bytes per position (29.16 GB for 661.62 million positions) |
 | The hash table of the search | The table of [5.6](05-search.md). 226 MB with `auto` and 32 threads |
 | The hash tables of the simultaneous searches (`book-expand-tasks`, `book-store-tasks`) | One set per search. 57 MB each for the 2-thread searches of `auto` (about 0.9 GB for 16 of them). 14 MB each for 1-thread searches up to level 18 |
 | The `book deviate` family, only while it selects positions | 1 byte per position (about 0.9 GB for 657 million positions) |
 
-- With the book of about 29 GB, peak memory was 33.4 GB for `book deviate2 5 5` and 31.8 GB for `book subtree`. From these two values, a rule of thumb: **the size of the book file + 4 to 5 GB**.
+- With the book of about 29 GB, peak memory was 33.4 GB for `book deviate2 5 5` and 31.8 GB for `book subtree`. From these two values, a rule of thumb: **the size of the book file + 4 to 5 GB**. (These versions keep a position in 48 bytes. With the 32 bytes of v4.5.5-nikque.38, the peak was 18.7 GB for a book of 23.0 GB.)
 - **`book load` uses the memory of two books while it reads**, so that the current book can be kept if the load fails.
   - For a large book, do not use `book load`. Instead, **set it in `book-file` and let Edax load it at startup**.
   - Loading at startup and `book merge` do not need this extra memory.
 - When memory runs short:
   - If the simultaneous searches cannot be set up, a warning is printed and the work continues with fewer of them (`not enough memory to search the positions at the same time` and similar messages).
   - When no more positions can be added to the book, the growing command stops.
-- The 32-bit version cannot load a book of about 89.47 million positions or more. It prints an error and keeps the current book. Use a 64-bit version for a large book.
+- The 32-bit version cannot load a book of about 134.2 million positions or more (89.47 million up to v4.5.5-nikque.37). It prints an error and keeps the current book. Use a 64-bit version for a large book.
 - A book can hold at most 4,294,967,295 positions. A book with more than 2,147,483,647 positions cannot be loaded by versions before v4.5.5-nikque.4 or by the original Edax.
 
 ## 9.2 Disk
@@ -56,6 +56,18 @@ The figures are measurements from the test records (`docs/validation/`). **Each 
   - four and a half hours to merge two books of 600 million positions
 
   (from the section on v4.5.5-nikque.3 in the test records).
+
+v4.5.5-nikque.38 was measured on the same PC with another book (level 18, depth 40, 521.6 million positions, a file of 23.0 GB) and `n-tasks = 9`.
+
+| Operation | v4.5.5-nikque.38 | v4.5.5-nikque.37 |
+|---|---|---|
+| Loading | 9 seconds | 21 seconds |
+| One negamax | 13 seconds | 43 seconds |
+| `book merge` (taking in a book of 51.78 million positions; without loading and saving) | 67 seconds | 394 seconds |
+| Peak memory | 18.7 GB | 26.1 GB |
+
+- The loading times are those of a file that is in the cache of Windows.
+- Other programs were running, so expect the times to vary by 10 to 30%.
 
 **Growing time is almost entirely search time.**
 

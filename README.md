@@ -48,7 +48,7 @@ What differs in Heath:
 - **Exact search fixed** (v4.5.5-nikque.28): at level 60 from 17 empties on, the exact score (and move) could rarely be wrong (a score cut by probcut after a pass was stored as exact); the same error is in Edax 4.5.5 and 4.5.6 of Toshihiko Okuhara.
 - **New learning commands**: `book deviate2` / `book deviate3` (limits on loss per move and in total).
 - **Faster learning on many cores**: several book positions are expanded at the same time (`book-expand-tasks`, `book-store-tasks`); with 32 threads at level 18, up to about 4.7 times faster.
-- **Less memory**: about 50 bytes per book position (58 before).
+- **Less memory**: about 37 bytes per book position (58 in the original Edax).
 - **Book analysis and maintenance**: `book moveinfo`, `book missing`, `book bestlines`, `book reduce`, the `export` of the `book deviate` family (the lines they walk, written without expanding the book) and others (used by nikque GUI).
 - **17 other fixes** in file I/O, time control, PGN/GGF and protocols (XBoard, GTP, NBoard).
 
@@ -115,7 +115,7 @@ Heath で違うこと：
 - **完全読みの不具合を修正**（v4.5.5-nikque.28）：空き 17 マス以上の level 60 で、まれに評価値（と手）を誤っていました（パスの後に probcut で打ち切った値を正確な値として残していた）。同じ誤りは奥原俊彦氏の Edax 4.5.5・4.5.6 にもあります。
 - **学習のコマンドを追加**：`book deviate2`・`book deviate3`（1 手ごと・合計の損失で範囲を指定）。
 - **多コアでの学習を高速化**：複数の局面を同時に展開します（`book-expand-tasks`、`book-store-tasks`）。32 スレッド・level 18 で最大約 4.7 倍。
-- **メモリの削減**：book の 1 局面あたり約 50 バイト（以前は約 58 バイト）。
+- **メモリの削減**：book の 1 局面あたり約 37 バイト（元の Edax は約 58 バイト）。
 - **book の解析と整理**：`book moveinfo`・`book missing`・`book bestlines`・`book reduce`、`book deviate` の仲間の `export`（たどる進行を、book を広げずに書き出す）など（nikque GUI が使います）。
 - **そのほか 17 件の修正**：ファイルの入出力、持ち時間、PGN・GGF、通信（XBoard・GTP・NBoard）。
 
