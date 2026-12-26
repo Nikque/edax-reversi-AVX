@@ -1429,6 +1429,7 @@ static void ui_ggs_play(UI *ui, int turn) {
 	real_time += time_clock();
 	snprintf(ui->ggs->own_clock[turn].game, sizeof ui->ggs->own_clock[turn].game, "%s", ui->ggs->board->id);
 	ui->ggs->own_clock[turn].left = left_before - (int) real_time - 1;
+	if (ui->ggs->own_clock[turn].left > 0) ui->ggs->own_clock[turn].left += ui->ggs->board->clock[turn].inc_time;
 
 	move_to_string(result->move, play->player, move);
 
@@ -1489,8 +1490,10 @@ static void ui_ggs_play(UI *ui, int turn) {
 static void ui_ggs_join(UI *ui) {
 	char buffer[258];
 	char s_move[4];
+	char match[64], *game;
 	Play *play;
-	int edax_turn, i;
+	Board board;
+	int edax_turn, turn, i;
 	
 	printf("[received GGS_BOARD_JOIN]\n");
 
@@ -1506,6 +1509,20 @@ static void ui_ggs_join(UI *ui) {
 		return ;
 	}
 
+	// The match that goes on after a new connection has no "+ match" line: it is known from its board (.12 or, in a synchro match, .12.0
+	// and .12.1). Up to v4.5.5-nikque.37 Edax was not playing then: it opened itself to another match, and the end of an earlier match
+	// stopped its searches.
+	snprintf(match, sizeof match, "%s", ui->ggs->board->id);
+	game = match[0] ? strchr(match + 1, '.') : NULL;
+	if (game) *game = '\0';
+	if (strcmp(match, ui->ggs->playing_id) != 0) {
+		printf("[playing %s]\n", match);
+		snprintf(ui->ggs->playing_id, sizeof ui->ggs->playing_id, "%s", match);
+		ui->ggs->is_playing = true;
+		*ui->ggs->match_on->match_type = *ui->ggs->board->match_type; // (asked at the end of the match)
+		ggs_client_send(ui->ggs, "tell /os open 0\n");
+	}
+
 	// non synchro games => play a single match
 	if (!ui->ggs->board->match_type->is_synchro) play = ui->play;
 
@@ -1518,6 +1535,14 @@ static void ui_ggs_join(UI *ui) {
 			error("cannot play GGS move %s ?", move_to_string(ui->ggs->board->move_list[i], play->player, s_move));
 			break;
 		}
+	}
+
+	// the board now, as told by GGS, is the right one: the moves may not lead to it
+	sprintf(buffer, "%s %c", ui->ggs->board->board, ui->ggs->board->turn);
+	turn = board_set(&board, buffer);
+	if ((turn == BLACK || turn == WHITE) && (turn != play->player || !board_equal(&board, &play->board))) {
+		info("<Resynchronize boards: the moves of the game do not lead to its board>\n");
+		play_set_board(play, buffer);
 	}
 	printf("[%s's turn in game %s]\n", ui->ggs->board->player[play->player].name, ui->ggs->board->id);
 	board_print(&play->board, play->player, stdout);
