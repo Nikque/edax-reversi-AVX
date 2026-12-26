@@ -98,7 +98,7 @@ void board_swap_players(Board *board)
  * @param string string describing the board
  * @return turn's color.
  */
-int board_set(Board *board, const char *s)
+int board_read(Board *board, const char *s)
 {
 	int i;
 	unsigned long long b = 1;
@@ -141,8 +141,16 @@ int board_set(Board *board, const char *s)
 		}
 	}
 
-	warn("board_set: bad string input\n");
 	return EMPTY;
+}
+
+/** @brief The same (board_read), with a warning when the string does not tell the player. */
+int board_set(Board *board, const char *s)
+{
+	const int player = board_read(board, s);
+
+	if (player == EMPTY) warn("board_set: bad string input\n");
+	return player;
 }
 
 /**
