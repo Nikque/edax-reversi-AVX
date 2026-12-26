@@ -177,7 +177,7 @@ int main(void)
 - `edax_book_merge` は、この版の `book merge` と同じく、Link の再構築・修正・negamax まで行います。元は、局面を足すだけでした。
 - 最善進行の数（`edax_book_count_bestpath`・`edax_book_count_board_bestpath`）：
   - 元の libedax では、book の全局面に、常に記録欄を持たせていました。
-  - この版では、数えるときだけ別に確保します。book の局面は 48 バイトのままです。
+  - この版では、数えるときだけ別に確保します。book の局面の大きさは変わりません。
   - 数え方（下限の値）を変えたときと、book を変更したときは、自動で数え直します。
 - `Position` の `link`（手の配列）は、次の 63 局面を取得するまで有効です（v4.5.5-nikque.8 までは 8 局面）。
 - `edax_bench` の結果の後ろにあったロックは使いません。

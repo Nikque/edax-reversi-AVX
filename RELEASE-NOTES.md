@@ -2,9 +2,17 @@
 
 [日本語](RELEASE-NOTES.ja.md)
 
-## Next version (after eval2.24)
+## v4.5.5-eval2.25
 
-A search that is stopped no longer reports as 100% a score that it has not finished checking. Other problems are fixed too.
+A search that is stopped no longer reports as 100% a score that it has not finished checking. Other problems are fixed too. The commands for large books are faster, and a book takes less memory.
+
+**Changes**
+
+- Large books are processed faster: loading, negamax, `book fix`, `book merge`, `book prune`, `book subtree`, `book reduce`, and selecting what to expand for the `book deviate` family. With a book of 521.6 million positions (9 threads), `book merge` went from 394 to 67 seconds, and a negamax from 43 to 13 seconds.
+- A book takes less memory (32 bytes a position instead of 48). With a book of 521.6 million positions, the peak went from 26.1 to 18.7 GB.
+- `book export`, `book import`, `book check`, `book extract all` and the `export` of the `book deviate` family are faster. With a book of 19.1 million positions (4 threads), `book export` went from 9.2 to 1.0 seconds, and `book import` from 60 to 17 seconds.
+- The `base` commands, `count positions`, `count shapes` and `perft` use several threads. With 300,000 games (4 threads), the conversion of txt to ggf went from 3.9 to 0.5 seconds, and `base compare` from 8.8 to 1.0 seconds.
+- The times and memory of this section were measured with the versions of the nikque line that hold the same functions (nikque.37 and nikque.38).
 
 **Fixes: scores and selectivity**
 
@@ -19,6 +27,7 @@ A search that is stopped no longer reports as 100% a score that it has not finis
 - A thread that helped another one while waiting for its own helpers kept its node locked. The other threads of the node could not record a better move, and the previous move could be played when the time ran out.
 - When pondering started late, it could search a board on which the next move was being played, or the time of the move could be lost.
 - After a wrong guess in pondering, Edax waited about 16 ms even if the search had already stopped. The time spent waiting was not deducted from the clock either.
+- With hardly any time left, Edax still used 0.1 seconds a move and could run out of time. When less than 0.12 seconds is left for each move, the time left is now divided by the number of moves. On GGS, less than one second was always taken for a full second.
 
 **Fixes: output, protocols and exit**
 
@@ -27,12 +36,24 @@ A search that is stopped no longer reports as 100% a score that it has not finis
 - The node count of a progress line could be that of one thread only. The list of settings showed the sorting depths of `all` and `cut` under each other's name. The end of the line of each iteration was not written until the next line.
 - Cassio: searching again a position without a legal move could crash. Stopping at once a repeated search could leave the result of the previous position.
 - GGS: when a board message was cut and its rest arrived more than 50 ms later, the move was not played. When the end of a match was announced after the start of the next one, the next match was treated as finished.
+- GGS: when a match ended while Edax was thinking (for example, the opponent ran out of time) and the next one began, Edax noticed it only after the search of the old match. The clock of the next match was already running.
+- GGS: after a new connection, Edax did not treat the match that goes on as its own. It opened itself to other matches, and the end of an earlier match stopped its pondering. When the moves sent by the server did not lead to the board, it searched another board.
 - Systems other than Windows: when the GGS connection was lost, Edax could end without saving the book, or wait for the standard input and never end.
 - macOS: the deprecated spin lock functions are replaced. The Intel build needs macOS 10.12 or later, the Apple silicon build macOS 11 or later.
 
+**Fixes: books and games**
+
+- `book feed-hash` never ended with a large book. When it is not done after 8 million positions, it now stores only the positions nearest to the current one. It could also crash with a damaged book.
+- When `book check`, `base compare`, `count positions` or `count shapes` ran out of memory, Edax ended and a book that was not saved yet was lost. It now prints an error and gives up that command only.
+- Writing a game that has moves after its end to a pgn file never ended.
+- Writing a game whose first move cannot be played to a pgn file could write a move of the game written before it.
+- In `.edx` files, the end of a name from a previous game could be written after the name of a player.
+- Reading an `.edx` file of more than 2 GB said that it could not be read completely, even when it was.
+
 **Compatibility**
 
-- `eval.dat` and the book file format are the same as in eval2.24.
+- `eval.dat` and the book file format are the same as in eval2.24. The previous versions can load the books saved by this one.
+- The faster code does not change the contents of grown books, nor of the files written by the `book` and `base` commands (with the same number of threads and settings, and `book-reproducible = on`).
 - The scores of exact searches are the same. The node counts with one thread are the same on FFO 20 to 39. In the midgame (level 18, 60 positions) the scores are the same and the node count changes by 0.001% (because of the value at depth 4).
 
 **Checks**: 104 positions with 20 to 26 empties were stopped by the time limit or by `stop` (1 and 4 threads). The previous version reported 100% 602 times, and the score was wrong 23 times. This version reported 100% 492 times, always with the right score.

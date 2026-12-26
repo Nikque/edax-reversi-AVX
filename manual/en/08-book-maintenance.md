@@ -388,6 +388,8 @@ The positions whose level searches less deep than the level of the book get the 
 
 This loads the book's scores from the current board position onwards into the search hash table, so that the next search can use the book's values. They are stored with a selectivity of at most 99%, so a 100% search does not take them as its result. Nothing is printed.
 
+With a large book, only the positions nearest to the current one are stored, as many as fit in the hash table (4 million at most).
+
 ## 8.8 Extracting data from the book
 
 ### book extract: the best lines as games

@@ -170,7 +170,7 @@ Notes:
 - `edax_book_merge` does what `book merge` does in this version: it also rebuilds the links, fixes the book and runs negamax. The original only added the positions.
 - The best-path counts (`edax_book_count_bestpath`, `edax_book_count_board_bestpath`):
   - The original libedax kept them in every position of the book.
-  - This version keeps them separately from the book, and only while they are in use. A book position still takes 48 bytes.
+  - This version keeps them separately from the book, and only while they are in use. The size of a book position does not change.
   - They are recounted when the limits change or when the book changes.
 - The `link` array of a `Position` stays valid until 63 more positions are requested (8 up to v4.5.5-nikque.8).
 - The lock that followed the result of `edax_bench` is not used.
