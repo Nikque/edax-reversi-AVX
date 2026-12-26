@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build one program (exe) or one library (lib) of src/Makefile with a profile (PGO) and check it.
 #   usage: build-pgo.sh exe|lib <ARCH of src/Makefile> linux|osx <evidence folder> [<compiler command>]
-# 1. an instrumented build, 2. training runs with one thread (so that the profile is reproducible), 3. the final build
+# 1. an instrumented build, 2. training runs with one thread (so that the profile of the search is reproducible) and, for a
+# program, a run of the book functions with several threads (src/pgo-book.txt), 3. the final build
 # with the profile, 4. the same positions again: no wrong move or score, and the same number of nodes.
 # It stops when the final build does not find the profile. The result is bin/<name of src/Makefile>.
 # The machine has to run the ARCH (x86-64-v4: AVX-512).
@@ -74,7 +75,7 @@ else
     nodes() { grep -oE '^bench: 20 positions, [0-9]+ nodes' "$out/$1"; }
 fi
 
-clean() { rm -f -- "${bin:?}"/*.gcda "${bin:?}"/*.profraw "${bin:?}"/pgo-book.dat* "${src:?}"/edax.profdata; }
+clean() { rm -f -- "${bin:?}"/*.gcda "${bin:?}"/*.profraw "${bin:?}"/pgo-book.dat* "${bin:?}"/*.pgo "${bin:?}"/*.pgo.* "${src:?}"/edax.profdata; }
 
 clean
 build instrument.txt "$generate"
@@ -83,6 +84,7 @@ solve train-solve.txt
 if [ "$kind" = exe ]; then
     (cd "$bin" && run train-play.txt "./$exe" -n 1 -l 18 -auto-store on -auto-start on -repeat 2 -auto-quit on -mode 2 -book-file pgo-book.dat)
     [ "$(grep -Fc '*** Game Over ***' "$out/train-play.txt")" -eq 2 ]
+    (cd "$bin" && "./$exe" -n 4 -l 1 -h 14 -verbose 0 -book-file book.pgo < "$src/pgo-book.txt" > "$out/train-book.txt" 2>&1) || { tail -60 "$out/train-book.txt" >&2; exit 1; }
 fi
 
 shopt -s nullglob
