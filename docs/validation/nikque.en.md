@@ -57,6 +57,7 @@ A book of 19.1 million positions (a file of 842 MB, `n-tasks = 4`):
 - The figures of the two tables above are medians of 2 to 8 runs.
 - For the book of 521.6 million positions, see [9.3 of the manual](../../manual/en/09-large-books.md).
 - When the file is on a hard disk and not in the cache of Windows, loading a book of 2.3 GB went from 33 to 25 seconds.
+- The speed of the search does not change. Over 20 alternate runs each, 60 midgame positions (level 16, 1 thread) took 32.0 and 31.5 seconds on average.
 
 **GGS** (both versions with a fake local server, 2 threads)
 
