@@ -14,6 +14,7 @@ Each eval2 and Heath (formerly newedax) version contains all changes of the nikq
 
 | nikque | eval2 | Heath (newedax) |
 |---|---|---|
+| nikque.39 | eval2.26 | heath.26.1 |
 | nikque.38 | eval2.25 | heath.26 |
 | nikque.37 | eval2.24 | — |
 | nikque.36 | eval2.23 | heath.23, heath.24 |
@@ -46,6 +47,43 @@ Each eval2 and Heath (formerly newedax) version contains all changes of the nikq
 ---
 
 # nikque line
+
+## v4.5.5-nikque.39
+
+Fixes for books and game files that could be lost when a save failed, and for GGS.
+
+**Books**
+
+- Saving a large book with several threads failed when there was not enough memory for the output (a bug of nikque.38). The book is now written by one thread.
+- Without memory for the table of win, draw and loss counts, Edax ended and the unsaved book was lost. It now stops the command with an error and keeps the book in memory. A book that has lost its counts is not saved or exported until it is loaded again.
+- When a large book was saved, a failed write of its first part could be missed.
+- When the file was replaced by another one while a large book was being loaded with several threads, the contents of the two files could be mixed. The load is now given up.
+- `book extract all` could write games beyond a move that cannot be played, with a damaged book. `book export` and `book extract all` could crash with a book that has empty parts, or in a thread with a small stack.
+
+**Game files**
+
+- Saving games, `base edaxify`, `base problem` and `base tofen` lost the existing file when the write failed midway. The file is now replaced only after everything is written.
+- Two programs saving to the same game file at the same time could mix their games. The one that starts later now gives up.
+- When the list of players of `.wtb` files (`WTHOR.JOU`) could not be read, or there was no memory to add a player, games could be saved with the names of other players. They are not saved now.
+- `base correct` and `base complete` cannot save a `.wtb` file without `WTHOR.JOU` next to it. They now say so before the long computation, not after it.
+
+**GGS**
+
+- When Edax looked for the start of the next match, it also read the lines after it. The message of a match of other players could stop the search.
+- A board could not be read when the line with the side to move ended with a space.
+
+**Building**
+
+- The PGO training deleted the user's `*.pgo` files in the `bin` folder. It now runs in a folder of its own.
+- On old ARM CPUs, the number of leading zeros of 0 was not a fixed value.
+
+**Compatibility**
+
+- The results of the search (moves, scores and node counts), `eval.dat` and the book file format are the same as in the previous version.
+
+[Tests and measurements](docs/validation/nikque.en.md#v455-nikque39)
+
+---
 
 ## v4.5.5-nikque.38
 
