@@ -44,10 +44,12 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 args=(ARCH="$arch" COMP="$comp" OS="$os")
 
 if [ "$kind" = exe ]; then
+    train=$(mktemp -d "$bin/train.XXXXXXXX")
+    trap 'rm -rf -- "$train"' EXIT
     program=$exe
     build() { run "$1" make -C "$src" pgo-rebuild "${args[@]}" CC="$compiler" PGO_USE="$2"; }
     solve() {
-        (cd "$bin" && run "$1" "./$exe" -n 1 -l 60 -book-usage off -book-file pgo-book.dat -solve ../problem/fforum-20-39.obf)
+        (cd "$train" && run "$1" "$bin/$exe" -eval-file "$bin/data/eval.dat" -n 1 -l 60 -book-usage off -book-file pgo-book.dat -solve "$root/problem/fforum-20-39.obf")
         grep -Fq '20 positions; 0 erroneous move; 0 erroneous score;' "$out/$1"
     }
     nodes() { grep -oE 'obf: [0-9]+ nodes' "$out/$1"; }
@@ -75,16 +77,16 @@ else
     nodes() { grep -oE '^bench: 20 positions, [0-9]+ nodes' "$out/$1"; }
 fi
 
-clean() { rm -f -- "${bin:?}"/*.gcda "${bin:?}"/*.profraw "${bin:?}"/pgo-book.dat* "${bin:?}"/*.pgo "${bin:?}"/*.pgo.* "${src:?}"/edax.profdata; }
+clean() { rm -f -- "${bin:?}"/*.gcda "${bin:?}"/*.profraw "${src:?}"/edax.profdata; }
 
 clean
 build instrument.txt "$generate"
 instrumented=$(sha "$bin/$program")
 solve train-solve.txt
 if [ "$kind" = exe ]; then
-    (cd "$bin" && run train-play.txt "./$exe" -n 1 -l 18 -auto-store on -auto-start on -repeat 2 -auto-quit on -mode 2 -book-file pgo-book.dat)
+    (cd "$train" && run train-play.txt "$bin/$exe" -eval-file "$bin/data/eval.dat" -n 1 -l 18 -auto-store on -auto-start on -repeat 2 -auto-quit on -mode 2 -book-file pgo-book.dat)
     [ "$(grep -Fc '*** Game Over ***' "$out/train-play.txt")" -eq 2 ]
-    (cd "$bin" && "./$exe" -n 4 -l 1 -h 14 -verbose 0 -book-file book.pgo < "$src/pgo-book.txt" > "$out/train-book.txt" 2>&1) || { tail -60 "$out/train-book.txt" >&2; exit 1; }
+    (cd "$train" && "$bin/$exe" -eval-file "$bin/data/eval.dat" -n 4 -l 1 -h 14 -verbose 0 -book-file book.pgo < "$src/pgo-book.txt" > "$out/train-book.txt" 2>&1) || { tail -60 "$out/train-book.txt" >&2; exit 1; }
 fi
 
 shopt -s nullglob
