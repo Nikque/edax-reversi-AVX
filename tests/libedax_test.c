@@ -1181,6 +1181,21 @@ int main(int argc, char **argv)
 	CHECK(file_size("libtest-base.ggf") > 0);
 	edax_base_unique("libtest-base.txt", "libtest-unique.txt");
 	CHECK(file_size("libtest-unique.txt") > 0 && file_size("libtest-unique.txt") < file_size("libtest-base.txt"));
+	if (!original) {
+		remove("libtest-no-output.txt");
+		edax_base_problem("libtest-missing.txt", 52, "libtest-no-output.txt");
+		CHECK(file_size("libtest-no-output.txt") < 0);
+		edax_base_tofen("libtest-missing.txt", 52, "libtest-no-output.txt");
+		CHECK(file_size("libtest-no-output.txt") < 0);
+		FILE *empty = fopen("libtest-empty.txt", "wb");
+		CHECK(empty != NULL);
+		if (empty) fclose(empty);
+		edax_base_problem("libtest-empty.txt", 52, "libtest-empty.obf");
+		CHECK(file_size("libtest-empty.obf") == 0);
+		edax_base_tofen("libtest-empty.txt", 52, "libtest-empty.fen");
+		CHECK(file_size("libtest-empty.fen") == 0);
+		remove("libtest-empty.txt"); remove("libtest-empty.obf"); remove("libtest-empty.fen");
+	}
 	edax_base_problem("libtest-base.txt", 52, "libtest-problem.obf");
 	CHECK(file_size("libtest-problem.obf") > 0);
 	edax_base_tofen("libtest-base.txt", 52, "libtest-problem.fen");

@@ -288,7 +288,7 @@ char* string_read_line(FILE *f)
  * @param f File.
  * @return the number of characters read: fewer than n at the end of the file (or if it cannot be read: see ferror).
  */
-size_t text_read(char *to, const size_t n, FILE *f)
+size_t text_read_checked(char *to, const size_t n, FILE *f, bool *cut)
 {
 #ifdef _WIN32
 	size_t done = 0, got;
@@ -304,6 +304,7 @@ size_t text_read(char *to, const size_t n, FILE *f)
 		}
 		last = (char*) memchr(p, 26, end - p);
 		if (last) {
+			if (cut && (last + 1 < end || tail || getc(f) != EOF)) *cut = true;
 			fseek(f, 0, SEEK_END);
 			end = last;
 			tail = '\0';
@@ -326,8 +327,14 @@ size_t text_read(char *to, const size_t n, FILE *f)
 	}
 	return done;
 #else
+	(void) cut;
 	return fread(to, 1, n, f);
 #endif
+}
+
+size_t text_read(char *to, const size_t n, FILE *f)
+{
+	return text_read_checked(to, n, f, NULL);
 }
 
 /**

@@ -65,6 +65,7 @@ void wthor_edaxify(const char*);
 
 void base_init(Base*);
 void base_free(Base*);
+bool base_load_complete(Base*, const char*);
 bool base_load(Base*, const char*);
 bool base_save(const Base*, const char*);
 bool base_replace(const Base*, const char*);

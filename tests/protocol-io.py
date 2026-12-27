@@ -54,6 +54,49 @@ class Protocol(unittest.TestCase):
             input=commands, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=DIRECTORY, timeout=TIMEOUT)
         return result.returncode, result.stdout.decode(COMMAND_ENCODING)
 
+    def test_extract_bad_base(self):
+        output = self.tmp / "keep.txt"
+        partial = self.tmp / "partial.edx"
+        source = self.tmp / "game.txt"
+        source.write_bytes(b"f5d6\n")
+        self.run_edax([], f"base convert {source} {partial}\n".encode(COMMAND_ENCODING))
+        self.assertGreater(partial.stat().st_size, 0)
+        with partial.open("ab") as f:
+            f.write(b"x")
+        for cmd in ("problem", "tofen"):
+            for path in (self.tmp / "absent.txt", partial):
+                with self.subTest(cmd=cmd, path=path):
+                    output.write_bytes(b"keep")
+                    self.run_edax([], f"base {cmd} {path} 59 {output}\n".encode(COMMAND_ENCODING))
+                    self.assertEqual(output.read_bytes(), b"keep")
+
+    def test_empty_base(self):
+        source = self.tmp / "empty.txt"
+        source.write_bytes(b"")
+        output = self.tmp / "positions.txt"
+        for cmd in ("problem", "tofen"):
+            output.write_bytes(b"keep")
+            command = f"base {cmd} {source} 59 {output}\n".encode(COMMAND_ENCODING)
+            self.run_edax([], command)
+            self.assertEqual(output.read_bytes(), b"")
+            if os.name == "posix" and os.geteuid() != 0:
+                output.write_bytes(b"keep")
+                source.write_bytes(b"f5d6\n")
+                output.chmod(0o444)
+                self.run_edax([], command)
+                self.assertEqual(output.read_bytes(), b"keep")
+                output.chmod(0o600)
+                source.write_bytes(b"")
+
+    def test_save_copy_at_end(self):
+        copy = self.tmp / "copy.dat"
+        before = self.book.exists() and self.book.read_bytes()
+        code, out = self.run_save(self.book, f"book new 1 1\nbook save {copy}\n".encode(COMMAND_ENCODING))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count("@save"), 0, out)   # ("save as": the book file keeps the book it holds)
+        self.assertGreater(copy.stat().st_size, 0)
+        self.assertEqual(self.book.exists() and self.book.read_bytes(), before)
+
     def test_save_at_end(self):
         code, out = self.run_save(self.book, b"book new 1 1\n")
         self.assertEqual(code, 0, out)

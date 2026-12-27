@@ -2491,18 +2491,10 @@ LIBEDAX_API void edax_book_add_board(const LibedaxBoard *board)
 static void lib_base_extract(const char *base_file, const int n_empties, const char *problem_file, void (*extract)(Base*, const int, const char*))
 {
 	Base base;
-	FILE *f;
 
 	if (base_file == NULL || problem_file == NULL) return;
-	if ((f = fopen(problem_file, "a")) == NULL) { // (before the base is loaded: the functions which extract check it after)
-		warn("Cannot open file %s\n", problem_file);
-		return;
-	}
-	fclose(f);
-
 	base_init(&base);
-	base_load(&base, base_file);
-	extract(&base, n_empties, problem_file);
+	if (base_load_complete(&base, base_file)) extract(&base, n_empties, problem_file);
 	base_free(&base);
 }
 

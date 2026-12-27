@@ -505,7 +505,7 @@ void oko_to_game(const OkoGame *oko, Game *game)
  * @param thor A single input game.
  * @param game The output game.
  */
-void wthor_to_game(const WthorGame *thor, Game *game)
+bool wthor_to_game(const WthorGame *thor, Game *game)
 {
 	int i;
 	Board board;
@@ -513,13 +513,20 @@ void wthor_to_game(const WthorGame *thor, Game *game)
 	game_init(game);
 	board = game->initial_board;
 	for (i = 0; i < 60; i++) {
-		game->move[i] = move_from_wthor(thor->x[i]);
+		const int x = thor->x[i];
+		if (x == 0 || x == move_to_wthor(NOMOVE)) {
+			for (++i; i < 60; ++i) if (thor->x[i] && thor->x[i] != move_to_wthor(NOMOVE)) return false;
+			return true;
+		}
+		if (x % 10 < 1 || x % 10 > 8 || x < 11 || x > 88) return false;
+		game->move[i] = move_from_wthor(x);
 		if (!game_update_board(&board, game->move[i])) {
 			game->move[i] = NOMOVE;
-			break;
+			return false;
 		}
 		game->hash = crc32c_u8(game->hash, game->move[i]);
 	}
+	return true;
 }
 
 /**
@@ -940,6 +947,7 @@ static int game_read_ggf(Game *game, GameText *f)
 {
 	char tag[4], value[1000];
 	int i = 0, r;
+	bool bad = false;
 
 	game_init(game);
 	while ((r = game_parse_ggf(f, tag, value)) != PARSE_END_OF_FILE && r != PARSE_TRUNCATED && strcmp(tag, "(;") != 0) ;
@@ -948,8 +956,10 @@ static int game_read_ggf(Game *game, GameText *f)
 
 	while ((r = game_parse_ggf(f, tag, value)) == PARSE_OK) {
 		if (strcmp(tag,";)")==0) {
-			if (!game_check(game)) {
+			if (!game_check(game) || bad) {
 				game_warn(f, "error while importing a GGF game\n");
+				game->hash = game_moves_hash(game);
+				return GAME_IMPORT_SKIPPED; // (the games after it are read)
 			}
 			game->hash = game_moves_hash(game);
 			return GAME_IMPORT_READ;
@@ -972,6 +982,7 @@ static int game_read_ggf(Game *game, GameText *f)
 		} else if (i < 60 && (strcmp(tag, "B") == 0 || strcmp(tag, "W") == 0)) {
 			if (strncmp("pa", value, 2) == 0) continue;
 			game->move[i] = string_to_coordinate(value);
+			if (game->move[i] == NOMOVE) bad = true;
 			i++;
 		}
 	}
@@ -1281,6 +1292,7 @@ static int game_read_sgf(Game *game, GameText *f)
 	unsigned long long black = 0, white = 0;
 	int player = -1;
 	bool setup = false;
+	bool bad = false;
 
 	game_skip_utf8_bom(f);
 	game_parse_sgf(f, tag, value);
@@ -1299,8 +1311,10 @@ static int game_read_sgf(Game *game, GameText *f)
 				}
 				game_set_sgf_setup(game, black, white, player >= 0 ? player : BLACK, f);
 			}
-			if (!game_check(game)) {
+			if (!game_check(game) || bad) {
 				game_warn(f, "error while importing a SGF game\n");
+				game->hash = game_moves_hash(game);
+				return GAME_IMPORT_SKIPPED;
 			}
 			game->hash = game_moves_hash(game);
 			return GAME_IMPORT_READ;
@@ -1324,8 +1338,9 @@ static int game_read_sgf(Game *game, GameText *f)
 		} else if (strcmp(tag, "PW") == 0) {
 			game_set_name(game->name[WHITE], value);
 		} else if (i < 60 && (strcmp(tag,"B") == 0 || strcmp(tag, "W") == 0)) {
-			const int x = string_to_coordinate(value);
+			const int x = (value[0] == '\0' || strcmp(value, "tt") == 0) ? PASS : string_to_coordinate(value); // (B[] and B[tt] are passes in SGF)
 			if (i == 0 && player < 0 && setup) player = (tag[0] == 'B') ? BLACK : WHITE; // (no PL: the first move tells)
+			if (x == NOMOVE) bad = true;
 			if (x != PASS) { // (a pass, that game_save_sgf() writes as B[PA], is not a move of the game)
 				game->move[i] = (char) x;
 				i++;
@@ -1469,12 +1484,13 @@ void game_import_pgn(Game *game, FILE *f)
  *
  * @param game The output game.
  * @param f The file stream.
- * @return true if a game was read (false: only spaces or comments were left).
+ * @return GAME_IMPORT_READ, GAME_IMPORT_NONE (only spaces or comments were left), GAME_IMPORT_SKIPPED (a move that is not legal: the games after
+ * it can be read) or GAME_IMPORT_INCOMPLETE (cut by the end of the file).
  */
-static bool game_read_pgn(Game *game, GameText *f)
+static int game_read_pgn(Game *game, GameText *f)
 {
 	int c, state, i, j, k, n = 0;
-	bool found = false, number_in_range = true;
+	bool found = false, number_in_range = true, bad = false, cut = false, score_digit = false;
 	char move[5] = "--\0\0";
 	int score[2] = {0, 0};
 	char info_tag[257] = "", info_value[257] = ""; // 256 is the maximal info size according to PGN standard
@@ -1508,12 +1524,24 @@ static bool game_read_pgn(Game *game, GameText *f)
 			move[k] = '\0';
 			if (string_to_coordinate(move) == PASS) state = STATE_END_MOVE;
 		}
+		if (state == STATE_BEGIN_SCORE && !isdigit(c)) {
+			if (!score_digit) { if (c == EOF) cut = true; else bad = true; }
+			state = STATE_END_SCORE;
+		}
+		// a game without any tag may follow the result: its first number is left for the next reading
+		if (state == STATE_END_SCORE && (isdigit(c) || c == '*')) {
+			game_ungetc(c, f);
+			break;
+		}
 		if  (c == EOF) {
+			// (a game that ends after a whole move, without a result, is a game)
+			if (state != STATE_START && state != STATE_END_INFO && state != STATE_END_MOVE && state != STATE_END_SCORE) cut = true;
 			state = STATE_END_GAME;
 		}  else  if  (c == '{') { // skip comments
 			do {
 				c = game_getc(f);
 			} while(c != EOF && c != '}');
+			if (c == EOF) cut = true;
 		}  else  if  (c == '[') {
 			switch(state) {
 			case STATE_START:
@@ -1572,9 +1600,11 @@ static bool game_read_pgn(Game *game, GameText *f)
 		}  else  if (isdigit(c)) {
 			switch(state) {
 			case STATE_BEGIN_SCORE:
+				score_digit = true;
 				if (0 <= score[1] && score[1] <= 99999) score[1] = score[1] * 10 + (c - '0'); // (at most 6 digits: no overflow)
 				else if (score[1] > 99999) number_in_range = false;
 				break;
+			case STATE_START:
 			case STATE_END_INFO:
 			case STATE_END_MOVE:
 				state = STATE_BEGIN_MOVE_N;
@@ -1588,7 +1618,8 @@ static bool game_read_pgn(Game *game, GameText *f)
 				state = STATE_END_MOVE;
 				move[k++] = c;
 				if (i < 60) {
-					game->move[i] = string_to_coordinate(move);
+					game->move[i] = k == 2 ? string_to_coordinate(move) : NOMOVE;
+					if (game->move[i] == NOMOVE) bad = true;
 					i++;
 				} else if (i == 60) {
 					game_warn(f, "PGN contains more than 60 moves; excess moves ignored\n");
@@ -1614,7 +1645,7 @@ static bool game_read_pgn(Game *game, GameText *f)
 				state = STATE_END_SCORE;
 				break;
 			case STATE_END_MOVE:
-				state = STATE_BEGIN_SCORE;
+				state = STATE_END_SCORE;
 				score[0] = score[1] = -SCORE_INF; // (a game that is not finished: no warning, game_save_pgn() writes it this way)
 				break;
 			case STATE_BEGIN_VALUE:
@@ -1644,6 +1675,18 @@ static bool game_read_pgn(Game *game, GameText *f)
 				game_warn(f, "unexpected '.'");
 				break;
 			}
+		}  else  if  (c == '/' && state == STATE_BEGIN_MOVE_N && n == 1) { // the result of a draw: 1/2-1/2
+			for (const char *p = "2-1/2"; *p && !cut; ++p) {
+				c = game_getc(f);
+				if (c == EOF) cut = true;
+				else if (c != *p) { // (not a result: the rest of the line is left out)
+					bad = true;
+					while (c != EOF && c != '\n' && c != '[') c = game_getc(f);
+					if (c == '[') game_ungetc(c, f);
+					break;
+				}
+			}
+			state = STATE_END_SCORE;
 		}  else  if  (c == '-') {
 			switch(state) {
 			case STATE_BEGIN_MOVE_N:
@@ -1724,21 +1767,28 @@ static bool game_read_pgn(Game *game, GameText *f)
 		if (state != STATE_START && state != STATE_END_GAME) found = true;
 	}
 
-	if (found && !game_check(game)) {
+	if (cut) {
+		game_warn(f, "a PGN game is cut by the end of the file\n");
+		game->hash = game_moves_hash(game);
+		return GAME_IMPORT_INCOMPLETE;
+	}
+	if (found && (!game_check(game) || bad)) {
 		game_warn(f, "error while importing a PGN game\n");
+		game->hash = game_moves_hash(game);
+		return GAME_IMPORT_SKIPPED; // (the games after it are read)
 	}
 	if (!number_in_range) game_warn(f, "a move number or a score of a PGN game has more than 6 digits: it is not read\n");
 	game->hash = game_moves_hash(game);
-	return found;
+	return found ? GAME_IMPORT_READ : GAME_IMPORT_NONE;
 }
 
 bool game_import_pgn_checked(Game *game, FILE *f)
 {
 	GameText t = game_text_of_file(f);
-	return game_read_pgn(game, &t);
+	return game_read_pgn(game, &t) == GAME_IMPORT_READ;
 }
 
-int game_import_pgn_from(Game *game, GameText *t) { return game_read_pgn(game, t) ? GAME_IMPORT_READ : GAME_IMPORT_NONE; }
+int game_import_pgn_from(Game *game, GameText *t) { return game_read_pgn(game, t); }
 
 /**
  * @brief Write a game to a pgn file.
