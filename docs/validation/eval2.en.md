@@ -1,5 +1,17 @@
 # eval2 tests and measurements
 
+## v4.5.5-eval2.26
+
+Tests of what happens when a save fails, and of GGS. Windows 11 on a Ryzen 9 9950X, and Linux (x86-64-v3, GCC 14).
+
+| Checked | Result |
+|---|---|
+| 104 regression tests (18 new ones, which make writes fail, memory run out and two programs save at the same time) | Passed. On Linux, 102 passed: the other two are for Windows and for AVX-512 only |
+| Tests of learning, analyzing and resuming books, and of the API of the DLL | Passed |
+| Node counts of fforum-20-39 with one thread | The same as in the previous version |
+
+---
+
 ## v4.5.5-eval2.25
 
 Tests and measurements of the fixes of the scores of stopped searches, and of the faster commands and smaller memory for large books. Windows 11, Ryzen 9 9950X (other programs were running on the PC).

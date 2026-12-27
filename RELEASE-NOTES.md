@@ -2,6 +2,43 @@
 
 [日本語](RELEASE-NOTES.ja.md)
 
+## v4.5.5-eval2.26
+
+Fixes for books and game files that could be lost when a save failed, and for GGS.
+
+**Books**
+
+- Saving a large book with several threads failed when there was not enough memory for the output (a bug of eval2.25). The book is now written by one thread.
+- Without memory for the table of win, draw and loss counts, Edax ended and the unsaved book was lost. It now stops the command with an error and keeps the book in memory. A book that has lost its counts is not saved or exported until it is loaded again.
+- When a large book was saved, a failed write of its first part could be missed.
+- When the file was replaced by another one while a large book was being loaded with several threads, the contents of the two files could be mixed. The load is now given up.
+- `book extract all` could write games beyond a move that cannot be played, with a damaged book. `book export` and `book extract all` could crash with a book that has empty parts, or in a thread with a small stack.
+
+**Game files**
+
+- Saving games, `base edaxify`, `base problem` and `base tofen` lost the existing file when the write failed midway. The file is now replaced only after everything is written.
+- Two programs saving to the same game file at the same time could mix their games. The one that starts later now gives up.
+- When the list of players of `.wtb` files (`WTHOR.JOU`) could not be read, or there was no memory to add a player, games could be saved with the names of other players. They are not saved now.
+- `base correct` and `base complete` cannot save a `.wtb` file without `WTHOR.JOU` next to it. They now say so before the long computation, not after it.
+
+**GGS**
+
+- When Edax looked for the start of the next match, it also read the lines after it. The message of a match of other players could stop the search.
+- A board could not be read when the line with the side to move ended with a space.
+
+**Building**
+
+- The PGO training deleted the user's `*.pgo` files in the `bin` folder. It now runs in a folder of its own.
+- On old ARM CPUs, the number of leading zeros of 0 was not a fixed value.
+
+**Compatibility**
+
+- The results of the search (moves, scores and node counts), `eval.dat` and the book file format are the same as in the previous version.
+
+[Tests and measurements](docs/validation/eval2.en.md#v455-eval226)
+
+---
+
 ## v4.5.5-eval2.25
 
 A search that is stopped no longer reports as 100% a score that it has not finished checking. Other problems are fixed too. The commands for large books are faster, and a book takes less memory.
