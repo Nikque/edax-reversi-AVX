@@ -39,7 +39,7 @@ typedef struct WthorBase {
 	WthorHeader header;        /** Header */
 	char (*tournament)[26];    /** tournaments */
 	int n_tournaments;         /** tournament number */
-	char (*player)[20];        /** players */
+	char (*player)[20];        /** 20 バイトの名前には終端がない */
 	int n_players;             /** tournament players */
 	WthorGame *game;           /** games */
 	int n_games;               /** n_games */
@@ -54,6 +54,7 @@ typedef struct Base {
 
 /* function declarations */
 void wthor_init(WthorBase*);
+void wthor_free(WthorBase*);
 bool wthor_load(WthorBase*, const char*);
 bool wthor_save(WthorBase*, const char*);
 void wthor_test(const char*, struct Search*);

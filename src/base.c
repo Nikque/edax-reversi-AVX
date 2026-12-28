@@ -20,6 +20,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <time.h>
 #include <sys/stat.h>
@@ -220,7 +221,6 @@ static void wthor_players_load(WthorBase *base, const char *file, const char *ne
 		if (base->player) {
 			for (i = 0; i < base->n_players; ++i) {
 				r += fread(base->player[i], 20, 1, f);
-				base->player[i][19] = '\0'; // (a name of 20 characters has no end)
 			}
 		} else {
 			warn("Cannot allocate Wthor players' array\n");
@@ -279,7 +279,7 @@ typedef struct WthorNames {
 static unsigned int wthor_name_hash(const char *name)
 {
 	unsigned int h = 2166136261u;
-	while (*name) h = (h ^ (unsigned char) *name++) * 16777619u;
+	for (int i = 0; i < 20 && name[i]; ++i) h = (h ^ (unsigned char) name[i]) * 16777619u;
 	return h ^ h >> 15;
 }
 
@@ -311,7 +311,7 @@ static bool wthor_names_update(WthorBase *base)
 		const char *name = base->player[t->n];
 		unsigned int k = wthor_name_hash(name) & (t->size - 1);
 
-		while (t->slot[k] && strcmp(name, base->player[t->slot[k] - 1]) != 0) k = (k + 1) & (t->size - 1);
+		while (t->slot[k] && strncmp(name, base->player[t->slot[k] - 1], 20) != 0) k = (k + 1) & (t->size - 1);
 		if (!t->slot[k]) t->slot[k] = t->n + 1;
 	}
 	return true;
@@ -337,12 +337,12 @@ int wthor_player_get(WthorBase *base, const char *name)
 		unsigned int k;
 
 		for (k = wthor_name_hash(name) & (t->size - 1); (i = t->slot[k] - 1) >= 0; k = (k + 1) & (t->size - 1)) {
-			if (strcmp(name, base->player[i]) == 0) return i;
+			if (strncmp(name, base->player[i], 20) == 0) return i;
 		}
 		i = base->n_players;
 	} else {
 		for (i = 0; i < base->n_players; ++i) {
-			if (strcmp(name, base->player[i]) == 0) return i;
+			if (strncmp(name, base->player[i], 20) == 0) return i;
 		}
 	}
 	
@@ -353,7 +353,6 @@ int wthor_player_get(WthorBase *base, const char *name)
 		base->n_players = n;
 		// (the whole field: up to v4.5.5-nikque.32 the bytes after the name went to WTHOR.JOU as they were in memory)
 		strncpy(base->player[i], name, 20); // used on purpose, as strncpy fills with '\0' the field name
-		base->player[i][19] = '\0'; // force null terminated string
 	} else {
 		warn("Cannot allocate Wthor players' array\n");
 		return -1;
@@ -473,23 +472,18 @@ bool wthor_load(WthorBase *base, const char *file)
 	wthor_players_load(base, players_path, NULL);
 
 	if ((f = fopen(file, "rb")) != NULL) {
-		if (wthor_header_read(&base->header, f) && base->header.board_size == 8 && (unsigned char) base->header.depth <= 60 && (int) base->header.n_games >= 0) {
+		if (wthor_header_read(&base->header, f) && base->header.board_size == 8 && (unsigned char) base->header.depth <= 60 && base->header.n_games >= 0
+			&& (size_t) base->header.n_games <= SIZE_MAX / sizeof (WthorGame)) {
 			base->n_games = base->header.n_games;
 
 			base->game = (WthorGame*) malloc((base->n_games ? base->n_games : 1) * sizeof (WthorGame));
 			if (base->game) {
-				r = (fread(base->game, sizeof (WthorGame), base->n_games, f) == (unsigned) base->n_games)
-					&& fgetc(f) == EOF && !ferror(f);
+				r = (fread(base->game, sizeof (WthorGame), base->n_games, f) == (unsigned) base->n_games);
+				if (r && fgetc(f) != EOF) warn("Extra data after %d games in %s ignored\n", base->n_games, file);
+				if (ferror(f)) r = 0;
 				if (!r) warn("Error while reading %s\n", file);
 			} else {
 				warn("Cannot allocate whor games\n");
-			}
-			// a file that could not be read completely holds no game (up to v4.5.5-nikque.15 the games that were
-			// not read were kept as they were in memory, and saved with the next games)
-			if (!r) {
-				free(base->game);
-				base->game = NULL;
-				base->n_games = base->header.n_games = 0; // (foreach_wthorgame goes through header.n_games)
 			}
 		}
 		fclose(f);
@@ -499,6 +493,7 @@ bool wthor_load(WthorBase *base, const char *file)
 		warn("Cannot open file %s\n", file);
 	}
 
+	if (!r) wthor_free(base);
 	return r != 0;
 }
 
@@ -654,6 +649,27 @@ static bool base_commit(int guard, const char *name, const char *dest, bool ok)
 	return ok;
 }
 
+// 記載局数の後にもデータがある棋譜は、書き戻すとその部分を失う。
+static bool wthor_can_replace(const char *file)
+{
+	WthorHeader header;
+	FILE *f = fopen(file, "rb");
+	bool ok;
+	if (!f) return errno == ENOENT;
+	ok = wthor_header_read(&header, f) && header.n_games >= 0;
+	if (ok) {
+		const long long end = 16 + (long long) header.n_games * sizeof (WthorGame);
+#ifdef _WIN32
+		ok = _fseeki64(f, 0, SEEK_END) == 0 && _ftelli64(f) == end;
+#else
+		ok = fseeko(f, 0, SEEK_END) == 0 && ftello(f) == end;
+#endif
+	}
+	fclose(f);
+	if (!ok) warn("Cannot verify game count in %s: not replaced\n", file);
+	return ok;
+}
+
 // 選手表を替える前に、棋譜の置き換えを妨げる共有違反やディレクトリを検出する。
 static bool wthor_destination(const char *file)
 {
@@ -694,28 +710,34 @@ static bool wthor_check_players(const WthorBase *base, const char *path, bool *k
 	for (i = 0; ok && i < header.n; ++i) {
 		ok = fread(name, sizeof name, 1, f) == 1;
 		if (!ok) warn("Cannot save: incomplete player list in %s\n", path);
-		else if (i < base->n_players) ok = strncmp(name, base->player[i], 19) == 0;
+		else if (i < base->n_players) ok = strncmp(name, base->player[i], 20) == 0;
 	}
 	if (fclose(f) != 0) ok = false;
 	if (ok) *keep = header.n > base->n_players;
 	return ok;
 }
 
-// 旧表は日付や名前の末尾を含め、そのまま錠のファイルに控える。
-static bool wthor_backup(const char *path, FILE *backup, bool *exists)
+// 自動回収されない名前で控える。以前の復元失敗で残った控えは上書きしない。
+static bool wthor_backup(const char *path, char *copy, bool *exists)
 {
 	char buf[8192];
 	size_t n;
-	FILE *old = fopen(path, "rb");
+	FILE *old = fopen(path, "rb"), *backup;
 	bool ok = true;
 
-	*exists = old != NULL;
 	if (!old) return errno == ENOENT;
+	sprintf(copy, "%s.recover", path);
+	for (unsigned i = 1; !(backup = fopen(copy, "wbx")); ++i) {
+		if (errno != EEXIST || i == UINT_MAX) { fclose(old); return false; }
+		sprintf(copy, "%s.recover.%u", path, i);
+	}
+	*exists = true;
 	while ((n = fread(buf, 1, sizeof buf, old)) != 0) {
 		if (fwrite(buf, 1, n, backup) != n) { ok = false; break; }
 	}
 	if (ferror(old)) ok = false;
 	if (fclose(old)) ok = false;
+	if (fclose(backup)) ok = false;
 	return ok;
 }
 
@@ -723,15 +745,15 @@ static bool base_publish(FILE *f, const char *tmp, const char *file, bool ok,
 	FILE *players, const char *tmp_players, const char *path, WthorBase *base, bool recheck)
 {
 	int guard = base_prepare(f, tmp, ok);
-	int backup;
+	int lock;
 	bool keep = false, exists = false, changed = false;
-	char next[FILENAME_MAX + 32];
+	char next[FILENAME_MAX + 32], copy[FILENAME_MAX + 32];
 
 	if (!players) return base_commit(guard, tmp, file, ok);
-	ok = guard >= 0 && (!recheck || wthor_check_players(base, path, &keep));
-	if (ok && !keep) ok = wthor_destination(file) && wthor_backup(path, players, &exists);
-	backup = base_prepare(players, tmp_players, ok);
-	ok = backup >= 0;
+	ok = guard >= 0 && (!recheck || (wthor_can_replace(file) && wthor_check_players(base, path, &keep)));
+	if (ok && !keep) ok = wthor_destination(file) && wthor_backup(path, copy, &exists);
+	lock = base_prepare(players, tmp_players, ok);
+	ok = lock >= 0;
 	if (ok && !keep) {
 		FILE *out;
 		sprintf(next, "%s.new", tmp_players);
@@ -744,13 +766,11 @@ static bool base_publish(FILE *f, const char *tmp, const char *file, bool ok,
 	ok = base_commit(guard, tmp, file, ok);
 	if (!ok && changed) {
 		if (exists) {
-			if (!base_commit(backup, tmp_players, path, true))
-				warn("Games %s unchanged, but %s still contains the new players: restore failed\n", file, path);
-			return false;
-		}
-		if (remove(path)) warn("Games %s unchanged, but new players file %s could not be removed\n", file, path);
-	}
-	if (backup >= 0) base_commit(backup, tmp_players, path, false);
+			if (!file_replace(copy, path))
+				warn("Games %s unchanged, restore of %s failed. Old players saved in %s\n", file, path, copy);
+		} else if (remove(path)) warn("Games %s unchanged, but new players file %s could not be removed\n", file, path);
+	} else if (exists && remove(copy)) warn("Cannot remove players backup %s\n", copy);
+	if (lock >= 0) base_commit(lock, tmp_players, path, false);
 	return ok;
 }
 
@@ -808,6 +828,7 @@ bool base_to_wthor(const Base *base, WthorBase *wthor)
 
 	// (up to v4.5.5-nikque.15 the number of games was changed and the games lost when there was no memory)
 	j = wthor->n_games;
+	if (base->n_games > INT_MAX - j || (size_t) (j + base->n_games) > SIZE_MAX / sizeof *game) return false;
 	game = (WthorGame*) realloc(wthor->game, (j + base->n_games ? j + base->n_games : 1) * sizeof (WthorGame));
 	if (game) {
 		wthor->game = game;
@@ -846,7 +867,7 @@ void wthor_print_game(WthorBase *base, int i, FILE *f)
 		const char *black = (base->player && 0 <= g->black && g->black < base->n_players) ? base->player[g->black] : "?";
 		const char *white = (base->player && 0 <= g->white && g->white < base->n_players) ? base->player[g->white] : "?";
 
-		fprintf(f, "Game #%d: %s: %4d - %s vs. %s: ",
+		fprintf(f, "Game #%d: %s: %4d - %.20s vs. %.20s: ",
 			i, tournament, base->header.game_year, black, white);
 
 		wthor_to_game(base->game + i, &game);
@@ -1104,12 +1125,12 @@ static int base_append_games(Base *base, const Game *game, const int n)
 			if (size == 0) size = 16384;
 			else if (size < 1 << 20) size *= 2;
 			else size += (int) MIN((long long) size / 2, INT_MAX - (long long) size);
-			ptr = (Game*) realloc(base->game, size * sizeof (Game));
+			ptr = (size_t) size <= SIZE_MAX / sizeof *ptr && size > base->size ? (Game*) realloc(base->game, size * sizeof *ptr) : NULL;
 			if (ptr == NULL && base->size >= 1 << 14 && base->size < INT_MAX / 2) { // (a smaller step: twice the memory may be too much for a program of 32 bits)
 				size = base->size + base->size / 16;
-				ptr = (Game*) realloc(base->game, size * sizeof (Game));
+				if ((size_t) size <= SIZE_MAX / sizeof *ptr) ptr = (Game*) realloc(base->game, size * sizeof *ptr);
 			}
-			if (ptr == NULL || size == base->size) {
+			if (ptr == NULL) {
 				error("cannot reallocate base game");
 				break;
 			}
@@ -1327,7 +1348,7 @@ static void base_part_read(BasePart *part, int (*load)(Game*, GameText*), const 
 
 		if (part->n == part->size) {
 			const int size = part->size ? 2 * part->size : 1024;
-			Game *game = (Game*) realloc(part->game, size * sizeof *game);
+			Game *game = (size_t) size <= SIZE_MAX / sizeof *game ? (Game*) realloc(part->game, size * sizeof *game) : NULL;
 
 			if (game == NULL) return;
 			part->game = game;
@@ -1529,6 +1550,7 @@ static void base_records_load(void *v, const int i)
  * @brief Read the games of a file of records of the same size.
  *
  * @param f File, at its first record.
+ * @param limit 記載局数。負なら末尾まで読む。
  * @param size Size of a record.
  * @param load Reads a record: false if it does not hold a game (it is left out, and the file is told as not read completely).
  * @param take Given the games (their number too); it returns how many it took.
@@ -1537,7 +1559,7 @@ static void base_records_load(void *v, const int i)
  * @param rest Bytes of the record cut by the end of the file.
  * @return the number of games taken.
  */
-static int base_read_records(FILE *f, const size_t size, bool (*load)(Game*, const char*), int (*take)(void*, const Game*, int), void *to, bool *ok, size_t *rest)
+static int base_read_records(FILE *f, int limit, const size_t size, bool (*load)(Game*, const char*), int (*take)(void*, const Game*, int), void *to, bool *ok, size_t *rest)
 {
 	const int n_parts = options.n_task > 1 ? MIN(4 * options.n_task, RECORDS_PARTS) : 1;
 	const size_t room = (size_t) n_parts * RECORDS_PIECE;
@@ -1555,10 +1577,12 @@ static int base_read_records(FILE *f, const size_t size, bool (*load)(Game*, con
 		warn("Cannot allocate the memory to read the games\n");
 		*ok = false;
 	} else while (!last) {
-		const size_t got = fread(data, 1, room * size, f);
+		const size_t want = limit < 0 ? room : MIN(room, (size_t) limit);
+		const size_t got = fread(data, 1, want * size, f);
 
 		n = r.n = (int) (got / size);
-		last = n < n_parts * RECORDS_PIECE;
+		if (limit >= 0) limit -= n; // 不正な局も記載局数に含める。
+		last = got < want * size || limit == 0;
 		if (last) *rest = got % size;
 		if (ferror(f)) *ok = false;
 		run_each((n + RECORDS_PIECE - 1) / RECORDS_PIECE, options.n_task, base_records_load, &r);
@@ -1619,11 +1643,15 @@ static int base_read_games(const char *file, int (*take)(void*, const Game*, int
 	if (is_wthor) {
 		WthorHeader header;
 
-		if (!wthor_header_read(&header, f)) ok = false;
-		n_games = base_read_records(f, sizeof (WthorGame), base_wthor_from, take, to, &ok, &rest);
-		if (ok && (rest || n_games != header.n_games)) ok = false;
+		if (!wthor_header_read(&header, f) || header.n_games < 0) ok = false;
+		else {
+			n_games = base_read_records(f, header.n_games, sizeof (WthorGame), base_wthor_from, take, to, &ok, &rest);
+			if (rest || n_games != header.n_games) ok = false;
+			if (ok && fgetc(f) != EOF) warn("Extra data after %d games in %s ignored\n", n_games, file);
+			if (ferror(f)) ok = false;
+		}
 	} else if (is_edx) {
-		n_games = base_read_records(f, sizeof (Game), base_edx_from, take, to, &ok, &rest);
+		n_games = base_read_records(f, -1, sizeof (Game), base_edx_from, take, to, &ok, &rest);
 		// a binary file ends after its last game: a truncated or damaged game stops before (up to v4.5.5-nikque.15
 		// the games read until then were taken for the whole file)
 		if (rest) ok = false;
@@ -2059,7 +2087,10 @@ static BaseWriter* base_writer_start(const char *file, const bool append)
 		w->ok = wthor_header_write(&w->wthor.header, w->f);
 	}
 
-	if (!append) return w;
+	if (!append) {
+		if (is_wthor && !wthor_can_replace(file)) { base_writer_abort(w); return NULL; }
+		return w;
+	}
 	// the games of the file are kept: it must be read completely
 	if ((old = fopen(file, "rb")) != NULL) {
 		if (is_wthor) complete = base_writer_copy_wthor(w, old);
@@ -2124,7 +2155,7 @@ bool base_can_replace(const char *file)
 		return false;
 	}
 	fclose(f);
-	return true;
+	return wthor_can_replace(file);
 }
 
 /**

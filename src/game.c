@@ -46,6 +46,13 @@ static inline void game_ungetc(const int c, GameText *t)
 	if (t->f) ungetc(c, t->f);
 	else --t->p;
 }
+/** @return true if the letter, read last, begins a square ("f5"): the words around the games are not moves. */
+static inline bool game_at_square(const int c, GameText *t)
+{
+	const int d = game_getc(t);
+	if (d != EOF) game_ungetc(d, t);
+	return tolower(c) >= 'a' && tolower(c) <= 'h' && d >= '1' && d <= '8';
+}
 static inline bool game_text_ended(const GameText *t) { return t->f ? feof(t->f) && !ferror(t->f) : t->at_end; }
 static inline bool game_can_warn(GameText *t)
 {
@@ -626,7 +633,7 @@ static bool game_is_sound(Game *game)
 	if (bit_count(game->initial_board.player | game->initial_board.opponent) < 4) return false;
 	for (i = 0; i < 60; ++i) {
 		const int x = (unsigned char) game->move[i]; // (char is unsigned on arm: a negative move is above H8 here)
-		if (x != NOMOVE && x > H8) return false;
+		if (x != NOMOVE && (x > H8 || (i && game->move[i - 1] == NOMOVE))) return false;
 	}
 	return true;
 }
@@ -980,7 +987,7 @@ static int game_read_ggf(Game *game, GameText *f)
 		} else if (strcmp(tag, "PW") == 0) {
 			game_set_name(game->name[WHITE], value);
 		} else if (i < 60 && (strcmp(tag, "B") == 0 || strcmp(tag, "W") == 0)) {
-			if (strncmp("pa", value, 2) == 0) continue;
+			if (strncmp("pa", value, 2) == 0 || strncmp("@@", value, 2) == 0) continue;
 			game->move[i] = string_to_coordinate(value);
 			if (game->move[i] == NOMOVE) bad = true;
 			i++;
@@ -1338,7 +1345,7 @@ static int game_read_sgf(Game *game, GameText *f)
 		} else if (strcmp(tag, "PW") == 0) {
 			game_set_name(game->name[WHITE], value);
 		} else if (i < 60 && (strcmp(tag,"B") == 0 || strcmp(tag, "W") == 0)) {
-			const int x = (value[0] == '\0' || strcmp(value, "tt") == 0) ? PASS : string_to_coordinate(value); // (B[] and B[tt] are passes in SGF)
+			const int x = (value[0] == '\0' || strcmp(value, "tt") == 0 || strcmp(value, "@@") == 0) ? PASS : string_to_coordinate(value); // (B[] and B[tt] are passes in SGF)
 			if (i == 0 && player < 0 && setup) player = (tag[0] == 'B') ? BLACK : WHITE; // (no PL: the first move tells)
 			if (x == NOMOVE) bad = true;
 			if (x != PASS) { // (a pass, that game_save_sgf() writes as B[PA], is not a move of the game)
@@ -1517,19 +1524,20 @@ static int game_read_pgn(Game *game, GameText *f)
 	i = j = k = 0;
 	while(state != STATE_END_GAME) {
 		c = game_getc(f);
-		if (state == STATE_BEGIN_MOVE && (c == EOF || c == '{' || c == '*' || isspace(c))) {
+		if (state == STATE_BEGIN_MOVE && (c == EOF || c == '{' || c == '*' || c == '[' || isspace(c))) {
 			// a word without a square that is a pass, as game_export_pgn() writes it: no move of a game (the passes
 			// are implied). Up to v4.5.5-nikque.32 it was read with the number after it as one move: the rest of
 			// the game was lost, and often the game after it.
 			move[k] = '\0';
-			if (string_to_coordinate(move) == PASS) state = STATE_END_MOVE;
+			if (strcmp(move, "@@") == 0 || string_to_coordinate(move) == PASS) state = STATE_END_MOVE;
 		}
 		if (state == STATE_BEGIN_SCORE && !isdigit(c)) {
 			if (!score_digit) { if (c == EOF) cut = true; else bad = true; }
 			state = STATE_END_SCORE;
 		}
-		// a game without any tag may follow the result: its first number is left for the next reading
-		if (state == STATE_END_SCORE && (isdigit(c) || c == '*')) {
+		// a game without any tag may follow the result: its first number, or its first move, is left for the next reading
+		// (of a text in the memory: a file takes back one character only)
+		if (state == STATE_END_SCORE && (isdigit(c) || c == '*' || (f->f == NULL && isalpha(c) && game_at_square(c, f)))) {
 			game_ungetc(c, f);
 			break;
 		}
@@ -1549,6 +1557,11 @@ static int game_read_pgn(Game *game, GameText *f)
 				state = STATE_BEGIN_INFO;
 				j = 0;
 				break;
+			case STATE_BEGIN_MOVE:
+			case STATE_BEGIN_MOVE_N:
+			case STATE_END_MOVE_N:
+				bad = true;
+				// fall through
 			case STATE_END_MOVE:
 			case STATE_END_SCORE:
 				game_ungetc(c, f);
@@ -1618,7 +1631,8 @@ static int game_read_pgn(Game *game, GameText *f)
 				state = STATE_END_MOVE;
 				move[k++] = c;
 				if (i < 60) {
-					game->move[i] = k == 2 ? string_to_coordinate(move) : NOMOVE;
+					const int prefix = move[0] == '@' ? 1 : (tolower((unsigned char) move[0]) == 'p' && move[1] == '@' ? 2 : 0);
+					game->move[i] = k == prefix + 2 ? string_to_coordinate(move + prefix) : NOMOVE;
 					if (game->move[i] == NOMOVE) bad = true;
 					i++;
 				} else if (i == 60) {
@@ -1710,6 +1724,13 @@ static int game_read_pgn(Game *game, GameText *f)
 			}
 		}  else  if  (isalpha(c) || c == '@') {
 			switch(state) {
+			case STATE_START:
+			case STATE_END_INFO:
+				if (!game_at_square(c, f)) {
+					game_warn(f, "unexpected %c", c);
+					break;
+				}
+				// fall through
 			case STATE_END_MOVE_N:
 			case STATE_END_MOVE:
 				state = STATE_BEGIN_MOVE;

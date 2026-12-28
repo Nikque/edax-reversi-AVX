@@ -791,23 +791,70 @@ static int case_after_38(const char *t)
   }
   options.n_task=1;return failed?2:0;
  }
+ if(!strcmp(t,"pgnnext")||!strcmp(t,"atmove")){
+  const char *q[][2]={
+   {"pgn","1. f\n[Event \"2\"]\n1. f5 d6 *"},
+   {"pgn","1. d3 c3 1-0\nf5 d6 *"},
+   {"pgn","1. d3 c3 *\nf5 d6 *"},
+   {"pgn","1. d3 c3 1-0\nBlack wins\n[Event \"2\"]\n1. f5 d6 *"},{"pgn","Saved by a program\n1. f5 d6 *"},
+   {"pgn","1. @f5 d6 *"},{"pgn","1. P@f5 d6 *"},{"pgn","1. f5 @@ d6 *"},
+   {"ggf","(;GM[othello]B[f5]W[@@]W[d6];)"},{"sgf","(;GM[2]SZ[8];B[f5];W[@@];W[d6])"}
+  };
+  int ok=1,next=!strcmp(t,"pgnnext");
+  for(int i=next?0:5;i<(next?5:10);++i){
+   Base b;FILE *f;char path[32];sprintf(path,"audit-next.%s",q[i][0]);
+   OPEN(f,path,"wb");fputs(q[i][1],f);fclose(f);base_init(&b);
+   int whole=base_load(&b,path),n=i>=1&&i<=3?2:1;
+   if(whole!=(i!=0)||b.n_games!=n||(n==2&&b.game[0].move[0]!=D3)||
+      b.game[n-1].move[0]!=F5||b.game[n-1].move[1]!=D6||b.game[n-1].move[2]!=NOMOVE){printf("FAIL %d\n",i);ok=0;}
+   base_free(&b);remove(path);
+  }
+  return ok?0:2;
+ }
+ if(!strcmp(t,"wtbfail")){
+  WthorBase w;WthorHeader h;FILE *f;wthor_header_set(&h,0,1,0);
+  OPEN(f,"WTHOR.JOU","wb");wthor_header_write(&h,f);fwrite("12345678901234567890",1,20,f);fclose(f);
+  OPEN(f,"WTHOR.TRN","wb");wthor_header_write(&h,f);fwrite("abcdefghijklmnopqrstuvwxyz",1,26,f);fclose(f);
+  int ok=!wthor_load(&w,"audit-missing.wtb")&&!w.player&&!w.tournament;
+  wthor_free(&w);remove("WTHOR.JOU");remove("WTHOR.TRN");return ok?0:2;
+ }
+ if(!strcmp(t,"gamesize")){
+#if SIZE_MAX <= UINT32_MAX
+  WthorHeader h;WthorBase w;FILE *f;Base b;Game g;
+  wthor_header_set(&h,SIZE_MAX/sizeof(WthorGame)+1,0,0);
+  OPEN(f,"audit-size.wtb","wb");wthor_header_write(&h,f);fclose(f);
+  test_alloc_fail=0;
+  int ok=!wthor_load(&w,"audit-size.wtb")&&test_alloc_fail==0;
+  wthor_free(&w);remove("audit-size.wtb");base_init(&b);
+  b.size=b.n_games=SIZE_MAX/sizeof(Game);test_alloc_fail=0;test_memory=0;
+  if(base_append(&b,&g)||test_alloc_fail!=0)ok=0;
+  test_alloc_fail=-1;test_memory=SIZE_MAX;return ok?0:2;
+#else
+  puts("32-bit only");return 0;
+#endif
+ }
  if(!strcmp(t,"badrecords")){ /* the same with the games of a file of records (.edx, .wtb), and what follows the games of a .wtb file */
-  int failed=0,threads,i,k;Game g;FILE *f;game_init(&g);text_to_game("f5d6",&g);
+  int failed=0,threads,i,k;Game g;FILE *f;
   for(threads=1;threads<=4;threads+=3){
-   options.n_task=threads;Base b;base_init(&b);for(i=0;i<3000;++i)base_append(&b,&g);
+   options.n_task=threads;Base b;Random r;random_seed(&r,42);base_init(&b);
+   for(i=0;i<3000;++i){game_rand(&g,24,&r);base_append(&b,&g);}
    remove("audit-e.edx");remove("audit-e.wtb");if(!base_save(&b,"audit-e.edx")||!base_save(&b,"audit-e.wtb"))return 2;
-   base_free(&b);
-   for(k=0;k<4;++k){ /* whole, then with one bad game */
+   for(k=0;k<5;++k){ /* 先に正常な全局、次に不正な局を一つずつ試す。 */
     const char *name=(k&1)?"audit-e.wtb":"audit-e.edx";const int n=k<2?3000:2999;
-    if(k>=2){OPEN(f,name,"rb+");fseek(f,(k&1)?16+2000L*(long)sizeof(WthorGame)+(long)offsetof(WthorGame,x):1500L*(long)sizeof(Game)+(long)offsetof(Game,move)+1,SEEK_SET);fputc((k&1)?11:A1,f);fclose(f);}
+    if(k>=2){OPEN(f,name,"rb+");fseek(f,(k&1)?16+2000L*(long)sizeof(WthorGame)+(long)offsetof(WthorGame,x):1500L*(long)sizeof(Game)+(long)offsetof(Game,move)+1,SEEK_SET);fputc(k==2?A1:k==3?11:NOMOVE,f);fclose(f);}
     Base c;base_init(&c);const int whole=base_load(&c,name);
     if(whole!=(k<2)||c.n_games!=n){printf("BADRECORDS %d threads %s: %d games (%d), whole %d\n",threads,name,c.n_games,n,whole);++failed;}
+    for(i=0;i<c.n_games&&i<n;++i){
+     int j=i+(k>=2&&i>=((k&1)?2000:1500));
+     if(memcmp(c.game[i].move,b.game[j].move,sizeof g.move)){++failed;break;}
+    }
     base_free(&c);
    }
+   base_free(&b);
    BaseWriter *w=base_writer_open("audit-e.wtb");if(!w){puts("BADRECORDS append refused");++failed;}base_writer_abort(w); /* (the records are copied as they are) */
    OPEN(f,"audit-e.wtb","ab");fputc(11,f);fclose(f);
    w=base_writer_open("audit-e.wtb");if(w){puts("BADRECORDS append after the games");++failed;}base_writer_abort(w);
-   WthorBase wb;if(wthor_load(&wb,"audit-e.wtb")){puts("BADRECORDS wthor_load");++failed;wthor_free(&wb);}
+   WthorBase wb;if(!wthor_load(&wb,"audit-e.wtb")||wb.n_games!=3000)++failed;wthor_free(&wb);
    remove("audit-e.edx");remove("audit-e.wtb");remove("WTHOR.JOU");
   }
   options.n_task=1;return failed?2:0;
@@ -821,23 +868,47 @@ static int case_after_38(const char *t)
   OPEN(f,options.book_file,"rb");ok=ok&&fgetc(f)=='k';fclose(f);
   book_free(&ui->book);ui_delete(ui);remove("audit-copy.dat");remove(options.book_file);return ok?0:2;
  }
- if(!strcmp(t,"wtbrest")||!strcmp(t,"wtbmove")||!strcmp(t,"jouequal")||!strcmp(t,"joushort")||!strcmp(t,"jourollback")||!strcmp(t,"jourestore")){
+ if(!strcmp(t,"joufull")||!strcmp(t,"wtbextra")||!strcmp(t,"wtbrest")||!strcmp(t,"wtbmove")||!strcmp(t,"jouequal")||!strcmp(t,"joushort")||!strcmp(t,"jourollback")||!strcmp(t,"jourestore")){
   Base b;Game g;FILE *f;int ok=1;const char *file="audit-j.wtb",*jou="WTHOR.JOU";
   game_init(&g);text_to_game("f5d6",&g);strcpy(g.name[0],"alpha");base_init(&b);base_append(&b,&g);
   if(!base_save(&b,file))return 2;
   if(!strncmp(t,"wtb",3)){
    Base c;base_init(&c);OPEN(f,file,"r+b");
-   if(!strcmp(t,"wtbrest"))fseek(f,0,SEEK_END);else fseek(f,16+8+1,SEEK_SET);
-   fputc(11,f);fclose(f);ok=!base_load(&c,file);base_free(&c);
+   if(!strcmp(t,"wtbmove")){
+    fseek(f,16+8+1,SEEK_SET);fputc(11,f);fclose(f);ok=!base_load(&c,file);
+   }else{
+    WthorGame extra;WthorBase w;game_to_wthor(&g,&extra);
+    fseek(f,0,SEEK_END);fwrite(&extra,1,!strcmp(t,"wtbrest")?1:sizeof extra,f);fclose(f);
+    ok=base_load(&c,file)&&c.n_games==1&&base_add_file(file,"audit-out.edx",false);
+    if(!wthor_load(&w,file)||w.n_games!=1||wthor_save(&w,file))ok=0;
+    wthor_free(&w);BaseWriter *writer=base_writer_open(file);
+    if(writer)ok=0;
+    base_writer_abort(writer);
+    if(base_can_replace(file)||base_replace(&b,file))ok=0;
+    remove("audit-out.edx");
+   }
+   base_free(&c);
   }else{
    unsigned char before[256],after[256];WthorBase old;
    OPEN(f,jou,"rb");size_t n=fread(before,1,sizeof before,f);fclose(f);
-   if(n<56||n==sizeof before||!wthor_load(&old,file))return 2;
+   if(n<56||n==sizeof before)return 2;
+   if(!strcmp(t,"joufull")){
+    memcpy(before+36,"12345678901234567890",20);
+    OPEN(f,jou,"wb");fwrite(before,1,n,f);fclose(f);
+   }
+   if(!wthor_load(&old,file))return 2;
    if(!strcmp(t,"joushort")){n-=20;before[8]--;}
+   if(!strcmp(t,"jourestore")){before[0]=17;before[35]='x';}
    OPEN(f,jou,"wb");fwrite(before,1,n,f);rewind(f);
    if(!strcmp(t,"jouequal")){fputc(0,f);fseek(f,35,SEEK_SET);fputc('x',f);}
    fclose(f);
-   if(!strcmp(t,"jouequal"))ok=wthor_save(&old,file);
+   if(!strcmp(t,"joufull")){
+    ok=wthor_save(&old,file)&&wthor_player_get(&old,"12345678901234567890")==1;
+    OPEN(f,jou,"rb");if(fread(after,1,sizeof after,f)!=n||memcmp(before,after,n))ok=0;fclose(f);
+    OPEN(f,jou,"r+b");fseek(f,55,SEEK_SET);fputc('X',f);fclose(f);
+    if(wthor_save(&old,file))ok=0;
+    before[55]='X';
+   }else if(!strcmp(t,"jouequal"))ok=wthor_save(&old,file);
    else if(!strcmp(t,"joushort"))ok=!wthor_save(&old,file);
    else{
     strcpy(b.game[0].name[0],"beta");fail_game_replace=1;fail_restore=!strcmp(t,"jourestore");
@@ -848,6 +919,11 @@ static int case_after_38(const char *t)
     if(fail_restore||fread(after,1,sizeof after,f)!=n+20||strncmp((char*)after+n,"beta",5))ok=0;
    }else if(fread(after,1,sizeof after,f)!=n||memcmp(before,after,n))ok=0;
    fclose(f);
+   if(!strcmp(t,"jourestore")){
+    const char *copy="WTHOR.JOU.recover";
+    OPEN(f,copy,"rb");if(fread(after,1,sizeof after,f)!=n||memcmp(before,after,n))ok=0;
+    fclose(f);remove(copy);
+   }
    if(file_exists("WTHOR.JOU.writing")||file_exists("WTHOR.JOU.writing.new"))ok=0;
    wthor_free(&old);
   }
@@ -879,9 +955,12 @@ static int case_after_38(const char *t)
   OPEN(f,"audit-cut.txt","wb");fprintf(f,"%s,10,f5,6\n",board_to_string(&b,BLACK,s));
   if(!strcmp(t,"importcut")){
 #ifndef _WIN32
-   fclose(f);remove("audit-cut.txt");return 0;
-#endif
+   fputs("\032\n% depth 8\n",f);fclose(f);
+   int ok=book_import(&k,"audit-cut.txt")&&k.n_nodes==1&&k.options.n_empties==53;
+   if(k.array)book_free(&k);remove("audit-cut.txt");return ok?0:2;
+#else
    fputs("\032% depth 8\n",f);
+#endif
   }else if(!strcmp(t,"importretry")){
    options.n_task=1;retry_alloc=2;
    for(int i=0;i<16000;i++)fprintf(f,"%s,10,f5,6\n",s);
