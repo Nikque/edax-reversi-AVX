@@ -1,3 +1,6 @@
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(_FILE_OFFSET_BITS)
+#define _FILE_OFFSET_BITS 64
+#endif
 /* the memory of the program: a piece larger than test_memory is refused (the cases "nomemory", "feedmemory") */
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +17,14 @@
 #else
 #include <utime.h>
 #include <sys/file.h>
+#include <sys/stat.h>
+static long long mock_wtb_size;
+static int test_fstat(int fd,struct stat *st){
+ int rc=fstat(fd,st);
+ if(!rc&&mock_wtb_size)st->st_size=mock_wtb_size;
+ return rc;
+}
+#define fstat(fd,st) test_fstat(fd,st)
 #include <unistd.h>
 static int lock_error, swap_locked, lock_calls, lock_players_only;
 static int fault_lock(int fd,int op){
@@ -50,9 +61,11 @@ static int block_replace(const char *to);
 static FILE *closing_writer;
 static void try_writer(void);
 static int stolen;
+static int ignore_exclusive;
 static int fail_header, fail_write, fail_close, fail_jou, fail_player, swap_open;
 static FILE *fault_open(const char *path,const char *mode)
 {
+ if(ignore_exclusive && !strcmp(mode,"wbx"))return fopen(path,"wb");
  if(fail_jou && !strcmp(path,"WTHOR.JOU") && !strcmp(mode,"rb")){fail_jou=0;errno=EACCES;return NULL;}
  if(swap_open && !strcmp(path,"audit-first.dat") && !strcmp(mode,"rb") && --swap_open==0)
   return fopen("audit-second.dat",mode);
@@ -1486,6 +1499,104 @@ static int base_fast_test(void)
 }
 #endif
 int main(int argc,char **argv){if(argc<2)return 1;setbuf(stdout,NULL);bit_init();edge_stability_init();const char *t=argv[1];
+ if(!strcmp(t,"loadkeep")){
+  const char *cases[][3]={
+   {"txt","f5d6z9","\xef\xbb\xbf" "f5d6"},
+   {"ggf","(;GM[othello]B[f5]W[z9];)","(;GM[othello]B[f5]W[d6];)"},
+   {"sgf","(;GM[2];B[f5];W[z9])","\xef\xbb\xbf(;GM[2];B[f5];W[d6])"},
+   {"pgn","1. f5 d","1. f5 d6"},
+   {"ggf","(;B[f5]W[d6]","(;B[f5]W[d6];)"},
+   {"sgf","(;B[f5];W[d6]","(;B[f5];W[d6])"},
+   {"pgn","1. f5 z9 *","1. P@f5 d6 *"}
+  };
+  int bad=0;init_engine(1);UI *ui=ui_new();Play *p=ui->play;play_init(p,&ui->book);
+  for(int i=0;i<7;i++){
+   char name[32];FILE *f;sprintf(name,"audit-keep.%s",cases[i][0]);
+   play_new(p);play_move(p,D3);Board before=p->board;
+   OPEN(f,name,"wb");fputs(cases[i][1],f);fclose(f);
+   if(play_load(p,name)||p->n_game!=1||p->game[0].x!=D3||!board_equal(&before,&p->board)){printf("FAIL %d\n",i);bad++;}
+   OPEN(f,name,"wb");fputs(cases[i][2],f);fclose(f);
+   if(!play_load(p,name)||p->n_game!=2||p->game[0].x!=F5||p->game[1].x!=D6){printf("FAIL valid %d\n",i);bad++;}
+   remove(name);
+  }
+  // 改行が LF だけの PGN。前の文に a〜h・p・@ で始まる語があっても、先読みの後で元の位置に戻る（Windows の文字モードではずれる）。
+  static const char *const words[]={"Paris\nplayed at home\nand away\n\n","@ home\nplayed\n\n\n\nbetween A and B\n","\n\n\n\n\n\n\n\npart one\n\n"};
+  for(int i=0;i<3;i++)for(int crlf=0;crlf<2;crlf++){
+   const char *name="audit-keep.pgn";FILE *f;
+   OPEN(f,name,"wb");
+   for(const char *c=words[i];*c;++c){if(crlf&&*c=='\n')fputc('\r',f);fputc(*c,f);}
+   fputs(crlf?"1. f5 d6\r\n2. c3 d3 *\r\n":"1. f5 d6\n2. c3 d3 *\n",f);fclose(f);
+   play_new(p);
+   if(!play_load(p,name)||p->n_game!=4||p->game[0].x!=F5||p->game[1].x!=D6||p->game[2].x!=C3||p->game[3].x!=D3){printf("FAIL words %d %d n=%d\n",i,crlf,p->n_game);bad++;}
+   remove(name);
+  }
+  play_free(p);ui_delete(ui);return bad?2:0;
+ }
+ if(!strcmp(t,"pgndirect")){
+  const char *start[]={"f5","@f5","P@f5","Black wins\r\nf5"};
+  int bad=0;
+  for(int i=0;i<4;i++)for(int j=0;j<2;j++){
+   const char *name="audit-direct.pgn";FILE *f;Game g;Base b;base_init(&b);
+   OPEN(f,name,"wb");fprintf(f,"1. d3 c3 %s\r\n%s d6 *",j?"*":"1-0",start[i]);fclose(f);
+   OPEN(f,name,"r");
+   if(!base_load(&b,name)||b.n_games!=2||!game_import_pgn_checked(&g,f)||!game_equals(&g,b.game)||
+      !game_import_pgn_checked(&g,f)||!game_equals(&g,b.game+1)||g.move[0]!=F5||g.move[1]!=D6||
+      g.move[2]!=NOMOVE||game_import_pgn_checked(&g,f)){printf("FAIL %d %d\n",i,j);bad++;}
+   fclose(f);base_free(&b);remove(name);
+  }
+  return bad?2:0;
+ }
+#ifndef _WIN32
+ if(!strcmp(t,"wtblarge")){
+  WthorHeader h;FILE *f;const char *name="audit-large.wtb";
+  wthor_header_set(&h,32000000,0,0);
+  OPEN(f,name,"wb");wthor_header_write(&h,f);fclose(f);
+  mock_wtb_size=16+32000000LL*sizeof(WthorGame);
+  int ok=wthor_can_replace(name);
+  mock_wtb_size++;if(wthor_can_replace(name))ok=0;
+  mock_wtb_size-=2;if(wthor_can_replace(name))ok=0;
+  mock_wtb_size=0;remove(name);return ok?0:2;
+ }
+#endif
+ if(!strcmp(t,"jouexclusive")){
+  char copy[128];bool exists=false;FILE *f;
+  OPEN(f,"WTHOR.JOU","wb");fputs("new",f);fclose(f);
+  OPEN(f,"WTHOR.JOU.recover","wb");fputs("old",f);fclose(f);
+  ignore_exclusive=1;
+  char tmp[64]="audit-jou.writing";
+  OPEN(f,tmp,"wb");fputs("old",f);fclose(f);
+  FILE *other=base_temporary_create(tmp,true);
+  if(other)fclose(other);
+  OPEN(f,tmp,"rb");int kept=!other&&fgetc(f)=='o';fclose(f);remove(tmp);
+  int ok=kept&&wthor_backup("WTHOR.JOU",copy,&exists)&&exists&&!strcmp(copy,"WTHOR.JOU.recover.1");
+  OPEN(f,"WTHOR.JOU.recover","rb");ok=ok&&fgetc(f)=='o';fclose(f);
+  remove("WTHOR.JOU");remove("WTHOR.JOU.recover");remove("WTHOR.JOU.recover.1");return ok?0:2;
+ }
+ if(!strcmp(t,"skipreason")){
+  Base b;FILE *f;int ok=1;options.n_task=2;
+  const char *names[]={"audit-skip.pgn","audit-skip.edx","audit-skip.wtb","audit-skip.txt","audit-skip.ggf","audit-skip.sgf"};
+  const char *format[]={"1. %s *\n",NULL,NULL,"%s\n","(;B[%s];)\n","(;B[%s])\n"};
+  for(int k=0;k<6;k++){
+   const char *name=names[k];
+   OPEN(f,name,"wb");
+   if(k==2){WthorHeader h;wthor_header_set(&h,14,0,0);wthor_header_write(&h,f);}
+   for(int i=0;i<14;i++){
+    int good=i==0||i==12;
+    if(k==2){WthorGame w={0};w.x[0]=good?56:11;fwrite(&w,sizeof w,1,f);}
+    else if(k==1){Game g;game_init(&g);g.move[0]=good?F5:A1;game_write(&g,f);}
+    else fprintf(f,format[k],good?"f5":"a1");
+   }
+   if(!k)fputs("1. z9 *\n1. f",f);
+   fclose(f);base_init(&b);if(!capture_begin(2))return 2;
+   if(base_load_complete(&b,name)||b.n_games!=2)ok=0;
+   char *e=capture_end();
+   if(!e||!strstr(e,"Game 2 skipped: illegal move")||!strstr(e,"Game 11 skipped")||
+      strstr(e,"Game 12 skipped")||strstr(e,"Game 14 skipped")||!strstr(e,"2 more")||
+      (!k&&(!strstr(e,"Game 15 skipped: invalid coordinate")||!strstr(e,"Game 16 skipped: incomplete"))))ok=0;
+   free(e);base_free(&b);remove(name);
+  }
+  return ok?0:2;
+ }
  if(!strcmp(t,"bool")){bool b=false;options_read("book-usage","abcdef");printf("value=%d\n",b);}
  else if(!strcmp(t,"short")){Base b;base_init(&b);char *p=malloc(2);p[0]='x';p[1]=0;base_load(&b,p);free(p);base_free(&b);}
  else if(!strcmp(t,"ggf")){Game g;FILE *f;TMPFILE(f);fputs("(;GM[Othello]PB[",f);for(int i=0;i<1000;++i)fputc('a',f);fputs("];)",f);rewind(f);game_import_ggf(&g,f);fclose(f);}

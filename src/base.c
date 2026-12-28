@@ -24,9 +24,9 @@
 #include <stdio.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #ifdef _WIN32
 #include <io.h>
-#include <fcntl.h>
 #else
 #include <unistd.h>
 #include <sys/file.h>
@@ -518,15 +518,32 @@ static void base_delete_handle(HANDLE h)
 	SetFileInformationByHandle(h, FileDispositionInfo, &info, sizeof info);
 }
 
-static FILE* base_temporary_create(char *name, bool exclusive)
+static FILE* base_create_new(const char *name)
 {
-	HANDLE h;
+	HANDLE h = CreateFileA(name, GENERIC_WRITE | DELETE, FILE_SHARE_DELETE, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
 	int fd;
 	FILE *f;
 
+	if (h == INVALID_HANDLE_VALUE) {
+		errno = GetLastError() == ERROR_FILE_EXISTS ? EEXIST : EACCES;
+		return NULL;
+	}
+	fd = _open_osfhandle((intptr_t) h, _O_WRONLY | _O_BINARY);
+	f = fd < 0 ? NULL : _fdopen(fd, "wb");
+	if (!f) {
+		base_delete_handle(h);
+		if (fd < 0) CloseHandle(h);
+		else _close(fd);
+	}
+	return f;
+}
+
+static FILE* base_temporary_create(char *name, bool exclusive)
+{
+	FILE *f = base_create_new(name);
 	(void) exclusive;
-	h = CreateFileA(name, GENERIC_WRITE | DELETE, FILE_SHARE_DELETE, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-	if (h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS) {
+	if (!f && errno == EEXIST) {
+		HANDLE h;
 		// 他の書き手が開いていない実体だけを、開いたまま調べて消す。
 		FILETIME now, modified;
 		ULARGE_INTEGER a, b;
@@ -539,15 +556,7 @@ static FILE* base_temporary_create(char *name, bool exclusive)
 			if (a.QuadPart > b.QuadPart && a.QuadPart - b.QuadPart > 600000000ULL) base_delete_handle(h);
 		}
 		CloseHandle(h);
-		h = CreateFileA(name, GENERIC_WRITE | DELETE, FILE_SHARE_DELETE, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-	}
-	if (h == INVALID_HANDLE_VALUE) return NULL;
-	fd = _open_osfhandle((intptr_t) h, _O_WRONLY | _O_BINARY);
-	f = fd < 0 ? NULL : _fdopen(fd, "wb");
-	if (!f) {
-		base_delete_handle(h);
-		if (fd < 0) CloseHandle(h);
-		else _close(fd);
+		f = base_create_new(name);
 	}
 	return f;
 }
@@ -570,6 +579,21 @@ static void base_discard(int fd, const char *name)
 	if (base_same_file(fd, name)) unlink(name);
 }
 
+static FILE* base_create_new(const char *name)
+{
+	int fd = open(name, O_WRONLY | O_CREAT | O_EXCL, 0666);
+	FILE *f;
+	if (fd < 0) return NULL;
+	f = fdopen(fd, "wb");
+	if (!f) {
+		int err = errno;
+		base_discard(fd, name);
+		close(fd);
+		errno = err;
+	}
+	return f;
+}
+
 static int base_lock(int fd)
 {
 	int rc;
@@ -579,7 +603,7 @@ static int base_lock(int fd)
 
 static FILE* base_temporary_create(char *name, bool exclusive)
 {
-	FILE *f = fopen(name, "wbx");
+	FILE *f = base_create_new(name);
 	struct stat st;
 	int fd, err;
 
@@ -594,7 +618,7 @@ static FILE* base_temporary_create(char *name, bool exclusive)
 		}
 		if (fstat(fd, &st) == 0 && difftime(time(NULL), st.st_mtime) > 60) base_discard(fd, name);
 		fclose(old);
-		f = fopen(name, "wbx");
+		f = base_create_new(name);
 	}
 	if (!f) return NULL;
 	fd = fileno(f);
@@ -662,7 +686,9 @@ static bool wthor_can_replace(const char *file)
 #ifdef _WIN32
 		ok = _fseeki64(f, 0, SEEK_END) == 0 && _ftelli64(f) == end;
 #else
-		ok = fseeko(f, 0, SEEK_END) == 0 && ftello(f) == end;
+		// 旧 Android でも stat のファイル長は 64 ビット。位置を off_t に収める必要はない。
+		struct stat st;
+		ok = fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode) && st.st_size == end;
 #endif
 	}
 	fclose(f);
@@ -727,7 +753,7 @@ static bool wthor_backup(const char *path, char *copy, bool *exists)
 
 	if (!old) return errno == ENOENT;
 	sprintf(copy, "%s.recover", path);
-	for (unsigned i = 1; !(backup = fopen(copy, "wbx")); ++i) {
+	for (unsigned i = 1; !(backup = base_create_new(copy)); ++i) {
 		if (errno != EEXIST || i == UINT_MAX) { fclose(old); return false; }
 		sprintf(copy, "%s.recover.%u", path, i);
 	}
@@ -1296,13 +1322,38 @@ void base_unique(Base *base)
 	base->n_games = k;
 }
 
-static bool base_edx_from(Game *game, const char *data) { return game_import_edx_from(game, data) && game_check(game); }
-static bool base_wthor_from(Game *game, const char *data)
+typedef struct BaseWarnings {
+	long long skipped, count[GAME_ERROR_COUNT];
+} BaseWarnings;
+
+static const char *const base_reason[GAME_ERROR_COUNT] = {
+	"", "invalid game syntax", "invalid coordinate", "illegal move", "incomplete game", "invalid board or move sequence"
+};
+
+static void base_skip(BaseWarnings *w, long long loaded, enum GameError reason)
+{
+	++w->skipped;
+	if (++w->count[reason] <= 10) warn("Game %lld skipped: %s\n", loaded + w->skipped, base_reason[reason]);
+}
+
+static void base_skip_summary(const BaseWarnings *w)
+{
+	for (int i = 1; i < GAME_ERROR_COUNT; ++i)
+		if (w->count[i] > 10) warn("%lld more games skipped: %s\n", w->count[i] - 10, base_reason[i]);
+}
+
+static enum GameError base_edx_from(Game *game, const char *data)
+{
+	if (!game_import_edx_from(game, data)) return GAME_RECORD;
+	return game_check(game) ? GAME_OK : GAME_ILLEGAL;
+}
+
+static enum GameError base_wthor_from(Game *game, const char *data)
 {
 	WthorGame thor;
 
 	memcpy(&thor, data, sizeof thor);
-	return wthor_to_game(&thor, game);
+	return wthor_game_error(&thor, game);
 }
 
 /** The games read from a part of a file by a thread */
@@ -1391,6 +1442,7 @@ typedef struct BaseReader {
 	int (*take)(void*, const Game*, int);
 	void *to;
 	BasePart *part;
+	BaseWarnings warnings;
 	const char *p;             /**< next game */
 	const char *start, *end;   /**< start of the file (NULL: it is before the block), end of the block */
 	int n_games;
@@ -1421,7 +1473,9 @@ static bool base_reader_read(BaseReader *r)
 	int state = r->load(&game, &t);
 
 	if (t.at_end && !r->last) return false;
-	if (t.warned) {
+	if (state == GAME_IMPORT_SKIPPED || state == GAME_IMPORT_INCOMPLETE) {
+		base_skip(&r->warnings, r->n_games, state == GAME_IMPORT_INCOMPLETE ? GAME_CUT : t.error ? t.error : GAME_SYNTAX);
+	} else if (t.warned) {
 		t = base_text(r->p, r->end, r->start, false);
 		state = r->load(&game, &t);
 	}
@@ -1520,6 +1574,7 @@ static int base_read_text(FILE *f, int (*load)(Game*, GameText*), int (*take)(vo
 	if (r.part) for (i = 0; i < n_parts; ++i) { free(r.part[i].game); free(r.part[i].told); }
 	free(r.part);
 	free(data);
+	base_skip_summary(&r.warnings);
 	if (!r.ok) *ok = false;
 	return r.n_games;
 }
@@ -1530,9 +1585,10 @@ enum { RECORDS_PIECE = 1024, RECORDS_PARTS = 128 };
 typedef struct BaseRecords {
 	const char *data;
 	size_t size;               /**< size of a record */
-	bool (*load)(Game*, const char*);
+	enum GameError (*load)(Game*, const char*);
 	Game *game;
 	int n;                     /**< records read */
+	unsigned char *error;
 	int sound[RECORDS_PARTS];  /**< games before the first record of each piece that is not one */
 } BaseRecords;
 
@@ -1542,7 +1598,10 @@ static void base_records_load(void *v, const int i)
 	const int end = MIN(r->n, (i + 1) * RECORDS_PIECE);
 	int j, k = i * RECORDS_PIECE;
 
-	for (j = k; j < end; ++j) if (r->load(r->game + k, r->data + j * r->size)) ++k;
+	for (j = k; j < end; ++j) {
+		r->error[j] = r->load(r->game + k, r->data + j * r->size);
+		if (!r->error[j]) ++k;
+	}
 	r->sound[i] = k - i * RECORDS_PIECE;
 }
 
@@ -1552,23 +1611,25 @@ static void base_records_load(void *v, const int i)
  * @param f File, at its first record.
  * @param limit 記載局数。負なら末尾まで読む。
  * @param size Size of a record.
- * @param load Reads a record: false if it does not hold a game (it is left out, and the file is told as not read completely).
+ * @param load 不正な局は理由を返し、その局だけを飛ばす。
  * @param take Given the games (their number too); it returns how many it took.
  * @param to Given to take.
  * @param ok Set to false if the file is not read to its end.
  * @param rest Bytes of the record cut by the end of the file.
  * @return the number of games taken.
  */
-static int base_read_records(FILE *f, int limit, const size_t size, bool (*load)(Game*, const char*), int (*take)(void*, const Game*, int), void *to, bool *ok, size_t *rest)
+static int base_read_records(FILE *f, int limit, const size_t size, enum GameError (*load)(Game*, const char*), int (*take)(void*, const Game*, int), void *to, bool *ok, size_t *rest)
 {
 	const int n_parts = options.n_task > 1 ? MIN(4 * options.n_task, RECORDS_PARTS) : 1;
 	const size_t room = (size_t) n_parts * RECORDS_PIECE;
-	char *data = (char*) malloc(room * size);
+	char *data = (char*) malloc(room * (size + 1));
+	BaseWarnings warnings = {0};
 	BaseRecords r;
 	int n_games = 0, n, taken, i, all;
 	bool last = false;
 
 	r.data = data;
+	r.error = data ? (unsigned char*) (data + room * size) : NULL;
 	r.size = size;
 	r.load = load;
 	r.game = (Game*) malloc(room * sizeof *r.game);
@@ -1587,6 +1648,15 @@ static int base_read_records(FILE *f, int limit, const size_t size, bool (*load)
 		if (ferror(f)) *ok = false;
 		run_each((n + RECORDS_PIECE - 1) / RECORDS_PIECE, options.n_task, base_records_load, &r);
 		for (i = all = 0; i < (n + RECORDS_PIECE - 1) / RECORDS_PIECE; ++i) {
+			// 不正な局を含む区間だけ、元の順に局番号を付ける。
+			const int start = i * RECORDS_PIECE, end = MIN(n, start + RECORDS_PIECE);
+			if (r.sound[i] < end - start) {
+				long long loaded = (long long) n_games + all;
+				for (int j = start; j < end; ++j) {
+					if (r.error[j]) base_skip(&warnings, loaded, r.error[j]);
+					else ++loaded;
+				}
+			}
 			if (all < i * RECORDS_PIECE) memmove(r.game + all, r.game + i * RECORDS_PIECE, r.sound[i] * sizeof *r.game);
 			all += r.sound[i];
 		}
@@ -1595,6 +1665,8 @@ static int base_read_records(FILE *f, int limit, const size_t size, bool (*load)
 		n_games += taken;
 		if (taken < n) { *ok = false; last = true; }
 	}
+	if (*rest || (limit > 0 && feof(f))) base_skip(&warnings, n_games, GAME_CUT);
+	base_skip_summary(&warnings);
 	free(data);
 	free(r.game);
 	return n_games;
