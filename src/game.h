@@ -48,6 +48,8 @@ typedef struct OkoGame {
 	char move[61];
 } OkoGame;
 
+enum GameError { GAME_OK, GAME_SYNTAX, GAME_COORDINATE, GAME_ILLEGAL, GAME_CUT, GAME_RECORD, GAME_ERROR_COUNT };
+
 /** What a parser of games reads: a file, or a text in the memory (see base_read_games) */
 typedef struct GameText {
 	FILE *f;                   /**< file (NULL: a text in the memory; the fields below are for it) */
@@ -56,6 +58,7 @@ typedef struct GameText {
 	bool at_end;               /**< a character after the end was asked for */
 	bool quiet;                /**< no warning is written */
 	bool warned;               /**< there was a warning, written or not */
+	enum GameError error;
 } GameText;
 
 /** Characters of a game in a file, at most */
@@ -70,6 +73,7 @@ bool game_get_board_at_empties(const Game*, int, Board*, int*);
 bool game_update_board(Board *board, int x);
 bool game_check(Game*);
 bool game_equals(const Game*, const Game*);
+enum GameError wthor_game_error(const WthorGame*, Game*);
 bool wthor_to_game(const WthorGame*, Game*);
 void game_to_wthor(const Game*, WthorGame*);
 void game_read(Game*, FILE*);
@@ -93,6 +97,7 @@ bool game_import_edx_from(Game*, const char*);
 int parse_ggf(Game*, const char*);
 int parse_ggf_board(Game*, const char*, Board*);
 void game_import_pgn(Game*, FILE *);
+int game_import_pgn_status(Game*, FILE*);
 bool game_import_pgn_checked(Game*, FILE *);
 char* game_put_text(const Game*, char*);
 char* game_put_ggf(const Game*, char*);

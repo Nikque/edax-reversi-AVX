@@ -141,7 +141,8 @@ bool play_load(Play *play, const char *file)
 	FILE *f;
 	int i, l;
 	char ext[8];
-	void (*load)(Game*, FILE*) = NULL;
+	int (*load)(Game*, FILE*);
+	bool valid, error;
 
 	l = strlen(file);
 	if (l < 4) {
@@ -149,31 +150,28 @@ bool play_load(Play *play, const char *file)
 		return false;
 	}
 	strcpy(ext, file + l - 4); string_to_lowercase(ext);
-	if (strcmp(ext, ".txt") == 0) load = game_import_text;
-	else if (strcmp(ext, ".ggf") == 0) load = game_import_ggf;
-	else if (strcmp(ext, ".sgf") == 0) load = game_import_sgf;
-	else if (strcmp(ext, ".pgn") == 0) load = game_import_pgn;
-	else if (strcmp(ext, ".edx") == 0) load = game_read;
+	if (strcmp(ext, ".txt") == 0) load = game_import_text_status;
+	else if (strcmp(ext, ".ggf") == 0) load = game_import_ggf_checked;
+	else if (strcmp(ext, ".sgf") == 0) load = game_import_sgf_checked;
+	else if (strcmp(ext, ".pgn") == 0) load = game_import_pgn_status;
+	else if (strcmp(ext, ".edx") == 0) load = NULL;
 	else {
 		sprintf(play->error_message, "Unknown game format extension: %s\n", ext);
 		return false;
 	}
-	f = fopen(file, load == game_read ? "rb" : "r");
+	// PGN は先読みの後で元の位置に戻る。Windows の文字モードでは、改行が LF だけのファイルで位置がずれて読み終わらない。
+	f = fopen(file, load == NULL || load == game_import_pgn_status ? "rb" : "r");
 	if (f == NULL) {
 		snprintf(play->error_message, PLAY_MESSAGE_MAX_LENGTH, "Cannot open file %s\n", file); // the name can be longer than the message
 		return false;
 	}
 
-	if (load == game_read) {
-		if (!game_read_checked(&game, f)) {
-			snprintf(play->error_message, PLAY_MESSAGE_MAX_LENGTH, "Incomplete or damaged game file %s\n", file);
-			fclose(f);
-			return false;
-		}
-	} else {
-		load(&game, f);
+	valid = load ? load(&game, f) == GAME_IMPORT_READ : game_read_checked(&game, f);
+	error = ferror(f) != 0;
+	if (fclose(f) != 0 || error || !valid) {
+		snprintf(play->error_message, PLAY_MESSAGE_MAX_LENGTH, "Incomplete or damaged game file %s\n", file);
+		return false;
 	}
-	fclose(f);
 
 	// check every move before the current game is replaced
 	if (!play_load_check(play, &game, file)) return false;

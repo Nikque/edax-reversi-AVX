@@ -8,6 +8,11 @@
  * @version 4.4
  */
 
+// 32 ビット Linux でも大きな棋譜を開けるよう、標準ヘッダーより先に指定する。
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(_FILE_OFFSET_BITS)
+#define _FILE_OFFSET_BITS 64
+#endif
+
 /* library (LIB_BUILD): file names in UTF-8 on Windows */
 #include "libedax_utf8.h"
 
