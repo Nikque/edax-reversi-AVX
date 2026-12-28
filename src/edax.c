@@ -1143,8 +1143,7 @@ void ui_loop_edax(UI *ui)
 					base_param = parse_int(base_param, &n_empties);
 					base_param = parse_word(base_param, problem_file, FILENAME_MAX);
 
-					base_load(&base, base_file);
-					base_to_problem(&base, n_empties, problem_file);
+					if (base_load_complete(&base, base_file)) base_to_problem(&base, n_empties, problem_file);
 
 				// extract FEN 
 				} else if (strcmp(base_cmd, "tofen") == 0) {
@@ -1153,8 +1152,7 @@ void ui_loop_edax(UI *ui)
 					base_param = parse_int(base_param, &n_empties);
 					base_param = parse_word(base_param, problem_file, FILENAME_MAX);
 
-					base_load(&base, base_file);
-					base_to_FEN(&base, n_empties, problem_file);
+					if (base_load_complete(&base, base_file)) base_to_FEN(&base, n_empties, problem_file);
 	
 				// correct erroneous games
 				} else if (strcmp(base_cmd, "correct") == 0) {

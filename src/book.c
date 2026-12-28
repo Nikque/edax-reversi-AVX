@@ -3773,7 +3773,7 @@ static unsigned long long book_random_seed(void)
  *
  * @param book Opening book.
  */
-void book_init(Book *book)
+static bool book_try_init(Book *book)
 {
 	book_set_date(book);
 
@@ -3788,7 +3788,7 @@ void book_init(Book *book)
 
 	book->n = 65536;
 	book->array = position_arrays_new(book->n);
-	if (book->array == NULL) fatal_error("cannot allocate space to store the positions");
+	if (book->array == NULL) return false;
 
 	book->n_nodes = 0;
 	book->failed = book->counts_lost = false;
@@ -3804,6 +3804,12 @@ void book_init(Book *book)
 	book->visit_first = NULL;
 	random_seed(&book->random, book_random_seed());
 	book->need_saving = false;
+	return true;
+}
+
+void book_init(Book *book)
+{
+	if (!book_try_init(book)) fatal_error("cannot allocate space to store the positions");
 }
 
 #ifndef BOOK_BUCKETS_MIN
@@ -4868,7 +4874,13 @@ static bool book_import_text(Book *book, FILE *f, const char *file, long long *n
 	b.part = (ImportPart*) calloc(n_parts, sizeof *b.part);
 	ok = data != NULL && b.part != NULL;
 	while (ok && !last && !book->failed) {
-		got = text_read(data + n, size - n, f);
+		bool cut = false;
+		got = text_read_checked(data + n, size - n, f, &cut);
+		if (cut) {
+			error("unexpected Ctrl-Z in %s\n", file);
+			book->failed = true;
+			break;
+		}
 		last = got < size - n;
 		n += got;
 		end = n; // the lines that are whole
@@ -4947,14 +4959,14 @@ bool book_import(Book *book, const char *file)
 		long long n_wrong = 0;
 		Search *const search = book->search;
 
-		book_init(book);
+		if (!book_try_init(book)) goto no_memory;
 		// a line that holds no position is skipped (the first ones are explained), not the rest of the file
-		if (!book_import_text(book, f, file, &n_wrong, &depth, true)) {
+		if (!book_import_text(book, f, file, &n_wrong, &depth, true) && !ferror(f)) {
 			long long again = LLONG_MAX / 2; // (the warnings are written once)
 			book_free(book);
-			book_init(book);
-			rewind(f);
-			book_import_text(book, f, file, &again, &depth, false);
+			if (!book_try_init(book)) goto no_memory;
+			if (fseek(f, 0, SEEK_SET) != 0) book->failed = true;
+			else book_import_text(book, f, file, &again, &depth, false);
 		}
 		bprint("importing book from %s... %u positions", file, book->n_nodes);
 		if (n_wrong) warn("%lld lines of %s hold no position: skipped\n", n_wrong, file);
@@ -4963,11 +4975,8 @@ bool book_import(Book *book, const char *file)
 			if (book->failed) error("\"%s\" was not imported (see above)\n", file); // (memory exhausted, or too many positions)
 			else if (ferror(f)) error("cannot read \"%s\"\n", file);
 			else error("no position found in \"%s\"\n", file);
-			fclose(f);
 			book_free(book);
-			memset(book, 0, sizeof *book);
-			book->search = search;
-			return false;
+			goto failed;
 		}
 
 		book->options.n_empties = 60;
@@ -4990,6 +4999,14 @@ bool book_import(Book *book, const char *file)
 		bprint("...done\n");
 		fclose(f);
 		return true;
+
+no_memory:
+		error("cannot allocate space to import %s\n", file);
+failed:
+		fclose(f);
+		memset(book, 0, sizeof *book);
+		book->search = search;
+		return false;
 	} else {
 		error("cannot open \"%s\" to import the opening book\n", file);
 		return false;

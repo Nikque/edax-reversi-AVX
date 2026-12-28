@@ -70,7 +70,7 @@ bool game_get_board_at_empties(const Game*, int, Board*, int*);
 bool game_update_board(Board *board, int x);
 bool game_check(Game*);
 bool game_equals(const Game*, const Game*);
-void wthor_to_game(const WthorGame*, Game*);
+bool wthor_to_game(const WthorGame*, Game*);
 void game_to_wthor(const Game*, WthorGame*);
 void game_read(Game*, FILE*);
 bool game_read_checked(Game*, FILE*);
