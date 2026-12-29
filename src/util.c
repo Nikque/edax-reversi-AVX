@@ -305,7 +305,7 @@ size_t text_read_checked(char *to, const size_t n, FILE *f, bool *cut)
 		last = (char*) memchr(p, 26, end - p);
 		if (last) {
 			if (cut && (last + 1 < end || tail || getc(f) != EOF)) *cut = true;
-			fseek(f, 0, SEEK_END);
+			_fseeki64(f, 0, SEEK_END);
 			end = last;
 			tail = '\0';
 		}

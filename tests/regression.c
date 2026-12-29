@@ -1532,6 +1532,68 @@ int main(int argc,char **argv){if(argc<2)return 1;setbuf(stdout,NULL);bit_init()
   }
   play_free(p);ui_delete(ui);return bad?2:0;
  }
+ if(!strcmp(t,"opentrailing")){
+  static const struct{const char *text;bool warn;} good[]={
+   {"f5d6c3d3c4 40-24",true},
+   {"f5d6c3d3c4 Black wins",true},
+   {"f5d6c3d3c4 \xe9\xbb\x92\xe3\x81\xae\xe5\x8b\x9d\xe3\x81\xa1",true},
+   {"f5d6c3d3c4\xe9\xbb\x92\xe3\x81\xae\xe5\x8b\x9d\xe3\x81\xa1",true},
+   {"f5d6c3d3c4\xe3\x80\x80\xe9\xbb\x92\xe3\x81\xae\xe5\x8b\x9d\xe3\x81\xa1",true},
+   {"f5d6c3d3c4\nBlack wins\n",false},
+   {"f5d6c3d3c4\r\n40-24\r\n",false},
+   {"f5d6c3d3c4\rBlack wins",true},
+   {"\xef\xbb\xbf" "f5d6c3d3c4 40-24",true},
+   {"f5d6c3d3c4 Paris",true},
+   {"f5d6c3d3c4; comment",true}
+  };
+  static const char *const bad_cases[]={
+   "","40-24","Black wins","\xe9\xbb\x92\xe3\x81\xae\xe5\x8b\x9d\xe3\x81\xa1","a1",
+   "f5d6z9","f5z9","f5d6a1","f5d6 a1","f5d6 a1 c3","f5d6 f5 c3","f5 d6 z9 c3","f5d6 pa","f5d6c"
+  };
+  const char *name="audit-trail.txt";
+  int bad=0,i;init_engine(1);UI *ui=ui_new();Play *p=ui->play;play_init(p,&ui->book);
+  for(i=0;i<(int)(sizeof good/sizeof good[0]);++i){
+   FILE *f;char *err;OPEN(f,name,"wb");fputs(good[i].text,f);fclose(f);
+   play_new(p);play_move(p,D3);
+   if(!capture_begin(2))return 2;
+   const bool ok=play_load(p,name);
+   err=capture_end();
+   if(!ok||p->n_game!=5||p->game[0].x!=F5||p->game[1].x!=D6||p->game[2].x!=C3||p->game[3].x!=D3||p->game[4].x!=C4||
+      (good[i].warn&&(!err||!strstr(err,"rest of the line is not read")))||
+      (err&&strstr(err,"invalid game in text file"))){printf("FAIL good %d ok=%d n=%d err=%s\n",i,ok,p->n_game,err?err:"");bad++;}
+   free(err);remove(name);
+  }
+  {
+   Game full;Random rng;char line[160];FILE *f;char *err;int nm=0;
+   random_seed(&rng,1);
+   for(i=0;i<50;++i){game_rand(&full,60,&rng);if(full.move[59]!=NOMOVE)break;}
+   game_to_text(&full,line);strcat(line," 40-24\n");
+   OPEN(f,name,"wb");fputs(line,f);fclose(f);
+   play_new(p);if(!capture_begin(2))return 2;
+   const bool ok=play_load(p,name);err=capture_end();
+   for(i=0;i<p->n_game;++i)if(p->game[i].x!=PASS)++nm;
+   if(!ok||nm!=60||!err||!strstr(err,"rest of the line is not read")){printf("FAIL full60 ok=%d nm=%d\n",ok,nm);bad++;}
+   free(err);remove(name);
+  }
+  for(i=0;i<(int)(sizeof bad_cases/sizeof bad_cases[0]);++i){
+   FILE *f;OPEN(f,name,"wb");fputs(bad_cases[i],f);fclose(f);
+   play_new(p);play_move(p,D3);Board before=p->board;
+   if(!capture_begin(2))return 2;
+   const bool ok=play_load(p,name);
+   free(capture_end());
+   if(ok||p->n_game!=1||p->game[0].x!=D3||!board_equal(&before,&p->board)){printf("FAIL bad %d (%s)\n",i,bad_cases[i]);bad++;}
+   remove(name);
+  }
+  {
+   FILE *f;Base b;base_init(&b);OPEN(f,name,"wb");fputs("f5d6c3d3c4 40-24\n",f);fclose(f);
+   if(!capture_begin(2))return 2;
+   const bool whole=base_load(&b,name);
+   free(capture_end());
+   if(whole||b.n_games!=0){printf("FAIL base strict whole=%d n=%d\n",whole,b.n_games);bad++;}
+   base_free(&b);remove(name);
+  }
+  play_free(p);ui_delete(ui);return bad?2:0;
+ }
  if(!strcmp(t,"pgndirect")){
   const char *start[]={"f5","@f5","P@f5","Black wins\r\nf5"};
   int bad=0;
@@ -1543,6 +1605,62 @@ int main(int argc,char **argv){if(argc<2)return 1;setbuf(stdout,NULL);bit_init()
       !game_import_pgn_checked(&g,f)||!game_equals(&g,b.game+1)||g.move[0]!=F5||g.move[1]!=D6||
       g.move[2]!=NOMOVE||game_import_pgn_checked(&g,f)){printf("FAIL %d %d\n",i,j);bad++;}
    fclose(f);base_free(&b);remove(name);
+  }
+  return bad?2:0;
+ }
+ if(!strcmp(t,"pgnboundary")){
+  const char *name="audit-b6.pgn";FILE *f;int bad=0;
+  const int targets[]={512,4096,1<<18};
+  const char *starts[]={"f5","@f5","P@f5"};
+  for(int ti=0;ti<3;++ti)for(int d=-4;d<=4;++d)for(int si=0;si<(ti<2?3:1);++si){
+   const char *pre="[Event \"G1\"]\n{";const char *suf="}\n1. f5 d6 1-0\n";
+   const int base_len=(int)(strlen(pre)+strlen(suf));
+   const int pad=targets[ti]+d>base_len?targets[ti]+d-base_len:0;
+   OPEN(f,name,"wb");fputs(pre,f);for(int k=0;k<pad;++k)fputc('x',f);
+   fprintf(f,"%s%s d6 *\nf5 f6 *\n",suf,starts[si]);fclose(f);
+   for(int th=1;th<=2;++th){
+    options.n_task=th;Base b;base_init(&b);
+    const bool ok=base_load(&b,name);
+    if(!ok||b.n_games!=3||b.game[0].move[0]!=F5||b.game[0].move[1]!=D6
+     ||b.game[1].move[0]!=F5||b.game[1].move[1]!=D6
+     ||b.game[2].move[0]!=F5||b.game[2].move[1]!=F6){
+     printf("FAIL pgnboundary base target=%d d=%d start=%s th=%d ok=%d n=%d\n",targets[ti],d,starts[si],th,ok,b.n_games);++bad;}
+    base_free(&b);
+   }
+   if(ti<2){
+    Game g[4];OPEN(f,name,"rb");
+    const bool ok=game_import_pgn_checked(&g[0],f)&&game_import_pgn_checked(&g[1],f)&&game_import_pgn_checked(&g[2],f)&&!game_import_pgn_checked(&g[3],f);
+    fclose(f);
+    if(!ok||g[1].move[0]!=F5||g[1].move[1]!=D6||g[2].move[0]!=F5||g[2].move[1]!=F6){
+     printf("FAIL pgnboundary FILE target=%d d=%d start=%s\n",targets[ti],d,starts[si]);++bad;}
+   }
+  }
+  options.n_task=1;
+  {
+   OPEN(f,name,"wb");fputs("[Event \"Big\"]\n{",f);
+   for(int k=0;k<300000;++k)fputc('a',f);
+   fputs("}\n1. f5 d6 *\n",f);fclose(f);
+   Base b;base_init(&b);
+   test_memory=1024;const bool r1=base_load(&b,name);test_memory=(size_t)-1;
+   if(r1||b.n_games!=0){printf("FAIL pgnboundary oom-init r=%d n=%d\n",r1,b.n_games);++bad;}
+   base_free(&b);
+   base_init(&b);
+   test_memory=300000;const bool r2=base_load(&b,name);test_memory=(size_t)-1;
+   if(r2||b.n_games!=0){printf("FAIL pgnboundary oom-grow r=%d n=%d\n",r2,b.n_games);++bad;}
+   base_free(&b);
+   OPEN(f,name,"wb");fputs("1. f5 d6 *\n",f);fclose(f);
+   base_init(&b);
+   test_memory=1<<20;const bool r3=base_load(&b,name);test_memory=(size_t)-1;
+   if(r3||b.n_games!=0){printf("FAIL pgnboundary oom-base r=%d n=%d\n",r3,b.n_games);++bad;}
+   base_free(&b);
+   remove(name);
+   const char *tname="audit-b6.txt";
+   OPEN(f,tname,"wb");fputs("f5d6",f);for(int k=0;k<1000;++k)fputc(' ',f);fputc('\n',f);fclose(f);
+   char buf[1200];OPEN(f,tname,"rb");const size_t nbytes=fread(buf,1,sizeof buf,f);fclose(f);
+   Game g;GameText gt=base_text(buf,buf+nbytes,buf,false);
+   test_memory=500;const int tr=game_import_text_from(&g,&gt);test_memory=(size_t)-1;
+   if(tr!=GAME_IMPORT_INCOMPLETE){printf("FAIL pgnboundary oom-text tr=%d\n",tr);++bad;}
+   remove(tname);
   }
   return bad?2:0;
  }

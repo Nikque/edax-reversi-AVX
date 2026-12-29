@@ -150,7 +150,7 @@ bool play_load(Play *play, const char *file)
 		return false;
 	}
 	strcpy(ext, file + l - 4); string_to_lowercase(ext);
-	if (strcmp(ext, ".txt") == 0) load = game_import_text_status;
+	if (strcmp(ext, ".txt") == 0) load = game_import_text_open;
 	else if (strcmp(ext, ".ggf") == 0) load = game_import_ggf_checked;
 	else if (strcmp(ext, ".sgf") == 0) load = game_import_sgf_checked;
 	else if (strcmp(ext, ".pgn") == 0) load = game_import_pgn_status;
