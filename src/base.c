@@ -1528,10 +1528,11 @@ static int base_read_text(FILE *f, int (*load)(Game*, GameText*), int (*take)(vo
 	}
 	while (!r.stop) {
 		if (!r.last) {
-			const size_t want = size - n, got = text_read(data + n, want, f);
+			bool cut_by_eof = false;
+			const size_t want = size - n, got = text_read_checked(data + n, want, f, &cut_by_eof);
 			n += got;
 			r.last = got < want;
-			if (ferror(f)) r.ok = false; // (the games before the error are read)
+			if (ferror(f) || cut_by_eof) r.ok = false; // (the games before the error or Ctrl-Z are read, but file is incomplete)
 		}
 		r.p = cut = data;
 		r.end = data + n;

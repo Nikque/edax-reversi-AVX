@@ -304,7 +304,24 @@ size_t text_read_checked(char *to, const size_t n, FILE *f, bool *cut)
 		}
 		last = (char*) memchr(p, 26, end - p);
 		if (last) {
-			if (cut && (last + 1 < end || tail || getc(f) != EOF)) *cut = true;
+			if (cut) {
+				bool more = false;
+				const char *q;
+				for (q = last + 1; q < end; ++q) {
+					if (*q != 26 && *q != '\0' && !isspace((unsigned char) *q)) { more = true; break; }
+				}
+				if (!more) {
+					unsigned char rest[4096];
+					size_t r, i;
+					while (!more && (r = fread(rest, 1, sizeof rest, f)) > 0) {
+						for (i = 0; i < r; ++i) {
+							if (rest[i] != 26 && rest[i] != '\0' && !isspace(rest[i])) { more = true; break; }
+						}
+					}
+					if (ferror(f)) more = true;
+				}
+				if (more) *cut = true;
+			}
 			_fseeki64(f, 0, SEEK_END);
 			end = last;
 			tail = '\0';

@@ -988,15 +988,19 @@ void ui_loop_edax(UI *ui)
 					
 				// extract pv to a game database
 				} else if (strcmp(book_cmd, "extract") == 0) {
-					char word[FILENAME_MAX + 1];
+					char word[FILENAME_MAX + 1], mode[8];
 					bool all = false;
 
 					// "book extract <file>" and "book extract draw <file>": the skeleton; "book extract all <file>": every line
 					book_param = parse_word(book_param, book_file, FILENAME_MAX);
 					parse_word(book_param, word, FILENAME_MAX);
-					if (*word && (strcmp(book_file, "all") == 0 || strcmp(book_file, "draw") == 0)) {
-						all = (strcmp(book_file, "all") == 0);
-						strcpy(book_file, word);
+					if (*word && strlen(book_file) < sizeof mode) {
+						strcpy(mode, book_file);
+						string_to_lowercase(mode);
+						if (strcmp(mode, "all") == 0 || strcmp(mode, "draw") == 0) {
+							all = (strcmp(mode, "all") == 0);
+							strcpy(book_file, word);
+						}
 					}
 					if (*book_file == '\0') {
 						warn("book extract: the name of the file is missing\n");
