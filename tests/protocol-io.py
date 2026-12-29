@@ -164,6 +164,29 @@ class Protocol(unittest.TestCase):
         out = self.run_edax([], b"help\n")
         self.assertEqual(out.count("Options must be entered"), 1, out)
 
+    def test_book_extract_case(self):
+        out_lower = self.tmp / "extract-lower.txt"
+        out_all = self.tmp / "extract-ALL.txt"
+        out_draw_lower = self.tmp / "extract-draw-lower.txt"
+        out_draw = self.tmp / "extract-Draw.txt"
+        script = (
+            "book new 1 6\n"
+            "play f5d6c3d3c4\nbook store\n"
+            "init\nplay f5f6e6f4e3\nbook store\n"
+            f"book extract all {out_lower}\n"
+            f"book extract ALL {out_all}\n"
+            f"book extract draw {out_draw_lower}\n"
+            f"book extract Draw {out_draw}\n"
+        ).encode(COMMAND_ENCODING)
+        out = self.run_edax(["-l", "1"], script)
+        self.assertTrue(out_all.exists(), out)
+        self.assertTrue(out_draw.exists(), out)
+        self.assertEqual(out_all.read_bytes(), out_lower.read_bytes(), out)
+        self.assertEqual(out_draw.read_bytes(), out_draw_lower.read_bytes(), out)
+        self.assertGreater(len(out_all.read_text(encoding="ascii").splitlines()), 0, out)
+        self.assertFalse((DIRECTORY / "ALL").exists())
+        self.assertFalse((DIRECTORY / "Draw").exists())
+
     def test_open_text_trailing(self):
         saved = self.tmp / "saved.txt"
         for cmd in ("open", "load"):

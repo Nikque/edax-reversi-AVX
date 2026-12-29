@@ -1664,6 +1664,75 @@ int main(int argc,char **argv){if(argc<2)return 1;setbuf(stdout,NULL);bit_init()
   }
   return bad?2:0;
  }
+ if(!strcmp(t,"textctrlz")){
+  int bad=0;
+#ifdef _WIN32
+  static const char *const name[2]={"audit-ctrlz.txt","audit-ctrlz.sgf"};
+  static const char *const game[2]={"F5D6C3D3C4\n","(;GM[2]SZ[8];B[f5];W[d6];B[c3];W[d3])\n"};
+  int k,i,big;
+  for(k=0;k<2;++k){
+   FILE *f;long sz0,sz1;char *buf0,*buf1;Base b,extra;Game g;bool loaded,saved,kept;
+   OPEN(f,name[k],"wb");
+   for(i=0;i<3;++i)fputs(game[k],f);
+   fputc(26,f);
+   for(i=0;i<5;++i)fputs(game[k],f);
+   fclose(f);
+   OPEN(f,name[k],"rb");fseek(f,0,SEEK_END);sz0=ftell(f);rewind(f);
+   buf0=(char*)malloc(sz0);if(!buf0){fclose(f);return 2;}
+   fread(buf0,1,sz0,f);fclose(f);
+   base_init(&b);
+   if(!capture_begin(2))return 2;
+   loaded=base_load(&b,name[k]);
+   free(capture_end());
+   base_free(&b);
+   base_init(&extra);game_init(&g);text_to_game("f5f6",&g);base_append(&extra,&g);
+   if(!capture_begin(2))return 2;
+   saved=base_save(&extra,name[k]);
+   free(capture_end());
+   base_free(&extra);
+   OPEN(f,name[k],"rb");fseek(f,0,SEEK_END);sz1=ftell(f);rewind(f);
+   buf1=(char*)malloc(sz1>0?sz1:1);if(!buf1){fclose(f);free(buf0);return 2;}
+   fread(buf1,1,sz1,f);fclose(f);
+   kept=(sz0==sz1&&memcmp(buf0,buf1,sz0)==0);
+   printf("TEXTCTRLZ %s: loaded=%d (0 expected), saved=%d (0 expected), kept=%d (1 expected), size %ld->%ld\n",
+    name[k],loaded,saved,kept,sz0,sz1);
+   bad+=(loaded||saved||!kept);
+   free(buf0);free(buf1);remove(name[k]);
+  }
+  for(k=0;k<2;++k){
+   FILE *f;Base b,extra;Game g;bool loaded,saved,loaded2;int n0,n1;
+   OPEN(f,name[k],"wb");for(i=0;i<3;++i)fputs(game[k],f);fputs("\x1a\r\n",f);fclose(f);
+   base_init(&b);loaded=base_load(&b,name[k]);n0=b.n_games;base_free(&b);
+   base_init(&extra);game_init(&g);text_to_game("f5f6",&g);base_append(&extra,&g);
+   saved=base_save(&extra,name[k]);base_free(&extra);
+   base_init(&b);loaded2=base_load(&b,name[k]);n1=b.n_games;base_free(&b);
+   printf("TEXTCTRLZ at the end %s: loaded=%d (%d), saved=%d, after=%d (%d)\n",name[k],loaded,n0,saved,loaded2,n1);
+   bad+=!(loaded&&n0==3&&saved&&loaded2&&n1==4);remove(name[k]);
+  }
+  {
+   static const char *const cname[2]={"audit-crlf.txt","audit-crlf.sgf"};
+   for(k=0;k<2;++k)for(big=0;big<2;++big){
+    FILE *f;Base b,extra;Game g;bool loaded,saved,loaded2;int n0,n1,count=big?400:3;const char *s;
+    OPEN(f,cname[k],"wb");
+    for(i=0;i<count;++i){
+     for(s=game[k];*s;++s){if(*s=='\n')fputc('\r',f);fputc(*s,f);}
+    }
+    fclose(f);
+    base_init(&b);loaded=base_load(&b,cname[k]);n0=b.n_games;base_free(&b);
+    base_init(&extra);game_init(&g);text_to_game("f5f6",&g);base_append(&extra,&g);
+    saved=base_save(&extra,cname[k]);base_free(&extra);
+    base_init(&b);loaded2=base_load(&b,cname[k]);n1=b.n_games;base_free(&b);
+    printf("TEXTCTRLZ normal CRLF %s (%d): loaded=%d (%d), saved=%d, after=%d (%d)\n",
+     cname[k],count,loaded,n0,saved,loaded2,n1);
+    bad+=(!loaded||n0!=count||!saved||!loaded2||n1!=count+1);
+    remove(cname[k]);
+   }
+  }
+#else
+  puts("TEXTCTRLZ skipped on non-Windows");
+#endif
+  return bad?2:0;
+ }
 #ifndef _WIN32
  if(!strcmp(t,"wtblarge")){
   WthorHeader h;FILE *f;const char *name="audit-large.wtb";
