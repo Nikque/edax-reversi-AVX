@@ -164,6 +164,38 @@ class Protocol(unittest.TestCase):
         out = self.run_edax([], b"help\n")
         self.assertEqual(out.count("Options must be entered"), 1, out)
 
+    def test_open_text_trailing(self):
+        saved = self.tmp / "saved.txt"
+        for cmd in ("open", "load"):
+            for data, expect_warn in (
+                (b"f5d6c3d3c4 40-24\n", True),
+                (b"f5d6c3d3c4 Black wins\n", True),
+                ("f5d6c3d3c4 黒の勝ち\n".encode("utf-8"), True),
+                (b"f5d6c3d3c4\nBlack wins\n", False),
+            ):
+                src = self.tmp / "game.txt"
+                src.write_bytes(data)
+                saved.unlink(missing_ok=True)
+                script = f"play d3\n{cmd} {src}\nsave {saved}\n".encode(COMMAND_ENCODING)
+                result = subprocess.run(
+                    [str(EXECUTABLE), "-n", "1", "-h", "10", "-book-file", str(self.book)],
+                    input=script, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=DIRECTORY, timeout=TIMEOUT,
+                )
+                out = result.stdout.decode(COMMAND_ENCODING, errors="replace")
+                self.assertEqual(result.returncode, 0, out)
+                self.assertEqual(saved.read_text(encoding="ascii").strip().lower(), "f5d6c3d3c4", out)
+                if expect_warn:
+                    self.assertIn("rest of the line is not read", out)
+                self.assertNotIn("Incomplete or damaged game file", out)
+            for bad in (b"40-24\n", b"f5d6 a1\n", b"f5d6 a1 c3\n", b"f5d6z9\n"):
+                src = self.tmp / "bad.txt"
+                src.write_bytes(bad)
+                saved.unlink(missing_ok=True)
+                script = f"play d3\n{cmd} {src}\nsave {saved}\n".encode(COMMAND_ENCODING)
+                out = self.run_edax([], script)
+                self.assertIn("Incomplete or damaged game file", out)
+                self.assertEqual(saved.read_text(encoding="ascii").strip().lower(), "d3", out)
+
     def test_cassio_switch(self):
         for end in (b"\n", b""):
             out = self.run_edax([], b"engine-protocol init\nENGINE-PROTOCOL get-version\nENGINE-PROTOCOL quit" + end)

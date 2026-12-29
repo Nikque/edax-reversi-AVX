@@ -41,10 +41,30 @@ static inline int game_getc(GameText *t)
 	t->at_end = true;
 	return EOF;
 }
-static inline void game_ungetc(const int c, GameText *t)
+static inline bool game_ungetc(const int c, GameText *t)
 {
-	if (t->f) ungetc(c, t->f);
-	else --t->p;
+	if (t->f) return ungetc(c, t->f) != EOF;
+	--t->p;
+	return true;
+}
+typedef struct GamePos {
+	const char *p;
+	fpos_t pos;
+	bool ok;
+} GamePos;
+static inline GamePos game_save_pos(GameText *t)
+{
+	GamePos g;
+	memset(&g, 0, sizeof g);
+	g.p = t->p;
+	g.ok = t->f ? fgetpos(t->f, &g.pos) == 0 : true;
+	return g;
+}
+static inline bool game_restore_pos(GameText *t, const GamePos *pos)
+{
+	if (t->f) return pos->ok && fsetpos(t->f, &pos->pos) == 0;
+	t->p = pos->p;
+	return true;
 }
 /** @return true if the letter, read last, begins a square ("f5"): the words around the games are not moves. */
 static inline bool game_at_square(const int c, GameText *t, const bool boundary)
@@ -431,12 +451,43 @@ int game_score(const Game *game)
 	else return -score;
 }
 
+enum { TEXT_GAME_BAD = 0, TEXT_GAME_OK = 1, TEXT_GAME_TRAILING = 2 };
+
+static bool ascii_is_alnum(const unsigned char c)
+{
+	return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+/** @return true if s (non-space text after at least one move) looks like an unplayable or bad move rather than trailing text. */
+static bool text_remainder_is_move(const char *line, const char *s)
+{
+	int x;
+
+	if (s == line && (ascii_is_alnum((unsigned char) *s) || *s == '@')) return true;
+	x = string_to_coordinate(s);
+	if (x >= A1 && x <= H8) return true;
+	if (x == PASS) {
+		const char *t = s;
+		if (tolower((unsigned char) t[0]) == 'p' && t[1] == '@') t += 2;
+		else if (t[0] == '@') ++t;
+		if (t[0] == '@' && t[1] == '@') return true;
+		if (t[2] == '\0' || isspace((unsigned char) t[2]) || string_to_coordinate(t + 2) != NOMOVE) return true;
+		if (tolower((unsigned char) t[0]) == 'p' && tolower((unsigned char) t[1]) == 'a'
+		 && tolower((unsigned char) t[2]) == 's' && tolower((unsigned char) t[3]) == 's'
+		 && (t[4] == '\0' || isspace((unsigned char) t[4]))) return true;
+	}
+	if (((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z'))
+	 && (s[1] >= '0' && s[1] <= '9') && isspace((unsigned char) s[2])
+	 && string_to_coordinate(parse_skip_spaces(s + 2)) != NOMOVE) return true;
+	return false;
+}
+
 /**
  * @brief Convert a text (ascii) game to a Game 
  * @param line A move sequence in ascii.
  * @param game The output game.
  */
-static bool text_to_game_checked(const char *line, Game *game, GameText *f)
+static int text_to_game_parse(const char *line, Game *game, GameText *f)
 {
 	int i;
 	Board board;
@@ -445,14 +496,13 @@ static bool text_to_game_checked(const char *line, Game *game, GameText *f)
 
 	const char *separator = strchr(line, ';');
 	game_init(game);
-	if (separator) {
+	if (separator && separator - line == 66) {
 		char initial[67];
-		if (separator - line != 66) return false;
 		memcpy(initial, line, 66);
 		initial[66] = '\0';
 		game->player = board_read(&game->initial_board, initial);
 		if (game->player == EMPTY) game_warn(f, "board_set: bad string input\n");
-		if (game->player == EMPTY || !board_is_usable(&game->initial_board)) return false;
+		if (game->player == EMPTY || !board_is_usable(&game->initial_board)) return TEXT_GAME_BAD;
 		line = separator + 1;
 	}
 	board = game->initial_board;
@@ -461,9 +511,10 @@ static bool text_to_game_checked(const char *line, Game *game, GameText *f)
 		if (s == line && move.x == NOMOVE) {
 			// (the moves read so far are kept, as before; a line cut short used to be taken without a word)
 			s = parse_skip_spaces(line);
-			if (*s && f) f->error = string_to_coordinate(s) == NOMOVE ? GAME_COORDINATE : GAME_ILLEGAL;
-			if (*s) game_warn(f, "game text: \"%.12s\" is not a move that can be played here: the rest of the line is not read\n", s);
-			return *s == '\0';
+			if (!*s) return TEXT_GAME_OK;
+			if (f) f->error = string_to_coordinate(s) == NOMOVE ? GAME_COORDINATE : GAME_ILLEGAL;
+			game_warn(f, "game text: \"%.12s\" is not a move that can be played here: the rest of the line is not read\n", s);
+			return (i > 0 && !text_remainder_is_move(line, s)) ? TEXT_GAME_TRAILING : TEXT_GAME_BAD;
 		}
 		if (move.x != PASS) {
 			game->hash = crc32c_u8(game->hash, move.x);
@@ -472,7 +523,16 @@ static bool text_to_game_checked(const char *line, Game *game, GameText *f)
 		board_update(&board, &move);
 		line = s;
 	}
-	return *parse_skip_spaces(line) == '\0';
+	s = parse_skip_spaces(line);
+	if (!*s) return TEXT_GAME_OK;
+	if (f) f->error = string_to_coordinate(s) == NOMOVE ? GAME_COORDINATE : GAME_ILLEGAL;
+	game_warn(f, "game text: \"%.12s\" is not a move that can be played here: the rest of the line is not read\n", s);
+	return (i > 0 && !text_remainder_is_move(line, s)) ? TEXT_GAME_TRAILING : TEXT_GAME_BAD;
+}
+
+static bool text_to_game_checked(const char *line, Game *game, GameText *f)
+{
+	return text_to_game_parse(line, game, f) == TEXT_GAME_OK;
 }
 
 void text_to_game(const char *line, Game *game)
@@ -741,11 +801,11 @@ static void game_skip_utf8_bom(GameText *t)
 	}
 }
 
-int game_import_text_status(Game *game, FILE *f)
+static int game_import_text_read(Game *game, FILE *f, const bool allow_trailing)
 {
 	GameText t = game_text_of_file(f);
 	char *line;
-	bool valid;
+	int status;
 
 	game_skip_utf8_bom(&t);
 	line = string_read_line(f);
@@ -753,11 +813,22 @@ int game_import_text_status(Game *game, FILE *f)
 		game_init(game);
 		return ferror(f) ? GAME_IMPORT_INCOMPLETE : GAME_IMPORT_NONE;
 	}
-	valid = text_to_game_checked(line, game, &t);
+	status = text_to_game_parse(line, game, &t);
 	free(line);
 	if (ferror(f)) return GAME_IMPORT_INCOMPLETE;
-	if (!valid) warn("invalid game in text file\n");
-	return valid ? GAME_IMPORT_READ : GAME_IMPORT_SKIPPED;
+	if (status == TEXT_GAME_OK || (allow_trailing && status == TEXT_GAME_TRAILING)) return GAME_IMPORT_READ;
+	warn("invalid game in text file\n");
+	return GAME_IMPORT_SKIPPED;
+}
+
+int game_import_text_status(Game *game, FILE *f)
+{
+	return game_import_text_read(game, f, false);
+}
+
+int game_import_text_open(Game *game, FILE *f)
+{
+	return game_import_text_read(game, f, true);
 }
 
 /** @brief The same (game_import_text_status), from a text in the memory. */
@@ -773,7 +844,14 @@ int game_import_text_from(Game *game, GameText *t)
 	}
 	const char *end = (const char*) memchr(t->p, '\n', t->end - t->p);
 	const size_t n = (end ? end : t->end) - t->p;
-	if (n >= sizeof room && (line = (char*) malloc(n + 1)) == NULL) fatal_error("Allocation error\n");
+	if (n >= sizeof room) {
+		line = n < SIZE_MAX ? (char*) malloc(n + 1) : NULL;
+		if (line == NULL) {
+			game_warn(t, "Cannot allocate the memory to read the games\n");
+			game_init(game);
+			return GAME_IMPORT_INCOMPLETE;
+		}
+	}
 	memcpy(line, t->p, n);
 	line[n] = '\0';
 	if (end) t->p = end + 1;
@@ -1549,6 +1627,9 @@ static int game_read_pgn(Game *game, GameText *f)
 	state = STATE_START;
 	i = j = k = 0;
 	while(state != STATE_END_GAME) {
+		GamePos before;
+		before.ok = false;
+		if (state == STATE_BEGIN_SCORE || state == STATE_END_SCORE) before = game_save_pos(f);
 		c = game_getc(f);
 		if (state == STATE_BEGIN_MOVE && (c == EOF || c == '{' || c == '*' || c == '[' || isspace(c))) {
 			// a word without a square that is a pass, as game_export_pgn() writes it: no move of a game (the passes
@@ -1563,7 +1644,7 @@ static int game_read_pgn(Game *game, GameText *f)
 		}
 		// a game without any tag may follow the result: its first number, or its first move, is left for the next reading
 		if (state == STATE_END_SCORE && (isdigit(c) || c == '*' || game_at_square(c, f, true))) {
-			game_ungetc(c, f);
+			if (!(before.ok ? game_restore_pos(f, &before) : game_ungetc(c, f))) return GAME_IMPORT_INCOMPLETE;
 			break;
 		}
 		if  (c == EOF) {
@@ -1589,7 +1670,7 @@ static int game_read_pgn(Game *game, GameText *f)
 				// fall through
 			case STATE_END_MOVE:
 			case STATE_END_SCORE:
-				game_ungetc(c, f);
+				if (!game_ungetc(c, f)) return GAME_IMPORT_INCOMPLETE;
 				state = STATE_END_GAME;
 				break;
 			default:

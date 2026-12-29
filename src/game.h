@@ -82,6 +82,7 @@ void game_write(const Game*, FILE*);
 void game_import_text(Game*, FILE*);
 bool game_import_text_checked(Game*, FILE*);
 int game_import_text_status(Game*, FILE*);
+int game_import_text_open(Game*, FILE*);
 void game_import_wthor(Game*, FILE*);
 void game_import_ggf(Game*, FILE*);
 void game_import_sgf(Game*, FILE *);

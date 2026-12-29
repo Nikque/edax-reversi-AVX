@@ -1398,6 +1398,7 @@ static void base_part_read(BasePart *part, int (*load)(Game*, GameText*), const 
 		int r;
 
 		if (part->n == part->size) {
+			if (part->size > INT_MAX / 2) return;
 			const int size = part->size ? 2 * part->size : 1024;
 			Game *game = (size_t) size <= SIZE_MAX / sizeof *game ? (Game*) realloc(part->game, size * sizeof *game) : NULL;
 
@@ -1409,8 +1410,9 @@ static void base_part_read(BasePart *part, int (*load)(Game*, GameText*), const 
 		if ((r != GAME_IMPORT_READ && r != GAME_IMPORT_SKIPPED) || t.at_end) return;
 		if (t.warned || r == GAME_IMPORT_SKIPPED) {
 			if (part->n_told == part->told_size) {
+				if (part->told_size > (INT_MAX - 64) / 2) return;
 				const int size = 2 * part->told_size + 64;
-				struct BaseTold *told = (struct BaseTold*) realloc(part->told, size * sizeof *told);
+				struct BaseTold *told = (size_t) size <= SIZE_MAX / sizeof *told ? (struct BaseTold*) realloc(part->told, size * sizeof *told) : NULL;
 
 				if (told == NULL) return;
 				part->told = told;
@@ -1561,7 +1563,7 @@ static int base_read_text(FILE *f, int (*load)(Game*, GameText*), int (*take)(vo
 		memmove(data, r.p, n);
 		if (r.p > data) first = false;
 		if (n == size) { // (a game longer than the block)
-			more = (char*) realloc(data, 2 * size);
+			more = size <= SIZE_MAX / 2 ? (char*) realloc(data, 2 * size) : NULL;
 			if (more == NULL) {
 				warn("Cannot allocate the memory to read the games\n");
 				r.ok = false;
