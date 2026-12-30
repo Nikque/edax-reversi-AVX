@@ -84,6 +84,14 @@ static int fault_close(FILE *f)
  if(fail_close){fail_close=0;return EOF;}
  return rc;
 }
+static int fail_player_end;
+static int fault_error(FILE *f)
+{
+ if(fail_player_end && feof(f)){fail_player_end=0;return 1;}
+ return ferror(f);
+}
+#undef ferror
+#define ferror(f) fault_error(f)
 #define fopen(path,mode) fault_open(path,mode)
 #define fflush(f) fault_flush(f)
 #define fclose(f) fault_close(f)
@@ -881,7 +889,7 @@ static int case_after_38(const char *t)
   OPEN(f,options.book_file,"rb");ok=ok&&fgetc(f)=='k';fclose(f);
   book_free(&ui->book);ui_delete(ui);remove("audit-copy.dat");remove(options.book_file);return ok?0:2;
  }
- if(!strcmp(t,"joufull")||!strcmp(t,"wtbextra")||!strcmp(t,"wtbrest")||!strcmp(t,"wtbmove")||!strcmp(t,"jouequal")||!strcmp(t,"joushort")||!strcmp(t,"jourollback")||!strcmp(t,"jourestore")){
+ if(!strcmp(t,"jouerror")||!strcmp(t,"jouextra")||!strcmp(t,"joufull")||!strcmp(t,"wtbextra")||!strcmp(t,"wtbrest")||!strcmp(t,"wtbmove")||!strcmp(t,"jouequal")||!strcmp(t,"joushort")||!strcmp(t,"jourollback")||!strcmp(t,"jourestore")){
   Base b;Game g;FILE *f;int ok=1;const char *file="audit-j.wtb",*jou="WTHOR.JOU";
   game_init(&g);text_to_game("f5d6",&g);strcpy(g.name[0],"alpha");base_init(&b);base_append(&b,&g);
   if(!base_save(&b,file))return 2;
@@ -910,6 +918,7 @@ static int case_after_38(const char *t)
     OPEN(f,jou,"wb");fwrite(before,1,n,f);fclose(f);
    }
    if(!wthor_load(&old,file))return 2;
+   if(!strcmp(t,"jouextra"))before[n++]=0xff;
    if(!strcmp(t,"joushort")){n-=20;before[8]--;}
    if(!strcmp(t,"jourestore")){before[0]=17;before[35]='x';}
    OPEN(f,jou,"wb");fwrite(before,1,n,f);rewind(f);
@@ -923,6 +932,18 @@ static int case_after_38(const char *t)
     before[55]='X';
    }else if(!strcmp(t,"jouequal"))ok=wthor_save(&old,file);
    else if(!strcmp(t,"joushort"))ok=!wthor_save(&old,file);
+   else if(!strcmp(t,"jouextra")||!strcmp(t,"jouerror")){
+    unsigned char games[256];size_t len;
+    OPEN(f,file,"rb");len=fread(games,1,sizeof games,f);fclose(f);
+    if(!len||len==sizeof games)return 2;
+    old.n_games=0;
+    fail_player_end=!strcmp(t,"jouerror");
+    if(wthor_save(&old,file)||fail_player_end)ok=0;
+    strcpy(b.game[0].name[0],"beta");
+    fail_player_end=!strcmp(t,"jouerror");
+    if(base_replace(&b,file)||fail_player_end)ok=0;
+    OPEN(f,file,"rb");if(fread(after,1,sizeof after,f)!=len||memcmp(games,after,len))ok=0;fclose(f);
+   }
    else{
     strcpy(b.game[0].name[0],"beta");fail_game_replace=1;fail_restore=!strcmp(t,"jourestore");
     ok=!base_replace(&b,file)&&!fail_game_replace&&player_busy;
@@ -1501,6 +1522,8 @@ static int base_fast_test(void)
 int main(int argc,char **argv){if(argc<2)return 1;setbuf(stdout,NULL);bit_init();edge_stability_init();const char *t=argv[1];
  if(!strcmp(t,"loadkeep")){
   const char *cases[][3]={
+   {"txt","f5d6 z9","f5d6 B+12"},
+   {"txt","f5d6 A0 ","f5d6 #2"},
    {"txt","f5d6z9","\xef\xbb\xbf" "f5d6"},
    {"ggf","(;GM[othello]B[f5]W[z9];)","(;GM[othello]B[f5]W[d6];)"},
    {"sgf","(;GM[2];B[f5];W[z9])","\xef\xbb\xbf(;GM[2];B[f5];W[d6])"},
@@ -1510,7 +1533,7 @@ int main(int argc,char **argv){if(argc<2)return 1;setbuf(stdout,NULL);bit_init()
    {"pgn","1. f5 z9 *","1. P@f5 d6 *"}
   };
   int bad=0;init_engine(1);UI *ui=ui_new();Play *p=ui->play;play_init(p,&ui->book);
-  for(int i=0;i<7;i++){
+  for(int i=0;i<(int)(sizeof cases/sizeof cases[0]);i++){
    char name[32];FILE *f;sprintf(name,"audit-keep.%s",cases[i][0]);
    play_new(p);play_move(p,D3);Board before=p->board;
    OPEN(f,name,"wb");fputs(cases[i][1],f);fclose(f);

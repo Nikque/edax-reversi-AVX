@@ -477,8 +477,8 @@ static bool text_remainder_is_move(const char *line, const char *s)
 		 && (t[4] == '\0' || isspace((unsigned char) t[4]))) return true;
 	}
 	if (((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z'))
-	 && (s[1] >= '0' && s[1] <= '9') && isspace((unsigned char) s[2])
-	 && string_to_coordinate(parse_skip_spaces(s + 2)) != NOMOVE) return true;
+	 && (s[1] >= '0' && s[1] <= '9')
+	 && (s[2] == '\0' || isspace((unsigned char) s[2]))) return true;
 	return false;
 }
 
