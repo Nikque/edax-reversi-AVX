@@ -213,7 +213,7 @@ static void wthor_players_load(WthorBase *base, const char *file, const char *ne
 		return;
 	}
 
-	if (wthor_header_read(&header, f)) {;
+	if (wthor_header_read(&header, f)) {
 
 		base->n_players = header.n;
 
@@ -227,7 +227,10 @@ static void wthor_players_load(WthorBase *base, const char *file, const char *ne
 		}
 
 		if (r != base->n_players) {
-	        warn("Error while reading Wthor players' file %s %d/%d\n", file, r, base->n_players);
+			warn("Error while reading Wthor players' file %s %d/%d\n", file, r, base->n_players);
+			base->n_players = 0;
+		} else if (new_games && (getc(f) != EOF || ferror(f))) {
+			warn("Cannot rewrite %s: unexpected data after the players or read error\n", file);
 			base->n_players = 0;
 		}
 	}
@@ -737,6 +740,10 @@ static bool wthor_check_players(const WthorBase *base, const char *path, bool *k
 		ok = fread(name, sizeof name, 1, f) == 1;
 		if (!ok) warn("Cannot save: incomplete player list in %s\n", path);
 		else if (i < base->n_players) ok = strncmp(name, base->player[i], 20) == 0;
+	}
+	if (ok && (getc(f) != EOF || ferror(f))) {
+		warn("Cannot rewrite %s: unexpected data after the players or read error\n", path);
+		ok = false;
 	}
 	if (fclose(f) != 0) ok = false;
 	if (ok) *keep = header.n > base->n_players;
