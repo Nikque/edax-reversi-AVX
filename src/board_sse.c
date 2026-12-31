@@ -193,24 +193,29 @@ void board_symetry(const Board *board, const int s, Board *sym)
  */
 static void board_horizontal_mirror_avx(const __m256i *bb, __m256i *sym)
 {
+	const __m256i v = _mm256_loadu_si256(bb);
 	const __m256i mask0F0F = _mm256_set1_epi16(0x0F0F);
 	const __m256i mbitrev  = _mm256_set_epi8(	//cf. http://wm.ite.pl/articles/sse-popcount.html
 		15, 7, 11, 3, 13, 5, 9, 1, 14, 6, 10, 2, 12, 4, 8, 0,
 		15, 7, 11, 3, 13, 5, 9, 1, 14, 6, 10, 2, 12, 4, 8, 0);
-	*sym = _mm256_or_si256(_mm256_shuffle_epi8(mbitrev, _mm256_and_si256(_mm256_srli_epi64(*bb, 4), mask0F0F)),
-		_mm256_slli_epi64(_mm256_shuffle_epi8(mbitrev, _mm256_and_si256(*bb, mask0F0F)), 4));
+	_mm256_storeu_si256(sym, _mm256_or_si256(_mm256_shuffle_epi8(mbitrev, _mm256_and_si256(_mm256_srli_epi64(v, 4), mask0F0F)),
+		_mm256_slli_epi64(_mm256_shuffle_epi8(mbitrev, _mm256_and_si256(v, mask0F0F)), 4)));
 }
 
 static void board_vertical_mirror_avx(const __m256i *bb, __m256i *sym)
 {
-	*sym = _mm256_shuffle_epi8(*bb, _mm256_set_epi8(
+	_mm256_storeu_si256(sym, _mm256_shuffle_epi8(_mm256_loadu_si256(bb), _mm256_set_epi8(
 		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7,
-		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7));
+		8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7)));
 }
 
 int board_unique(const Board *board, Board *unique)
 {
-	Board sym[8];
+#ifdef _MSC_VER
+	__declspec(align(32)) Board sym[8];
+#else
+	Board sym[8] __attribute__((aligned(32)));
+#endif
 	int i, j, s = 0;
 	static const char reorder[8] = { 0, 2, 4, 6, 1, 5, 3, 7 };
 

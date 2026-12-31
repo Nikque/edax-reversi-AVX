@@ -159,8 +159,8 @@ bool play_load(Play *play, const char *file)
 		sprintf(play->error_message, "Unknown game format extension: %s\n", ext);
 		return false;
 	}
-	// PGN は先読みの後で元の位置に戻る。Windows の文字モードでは、改行が LF だけのファイルで位置がずれて読み終わらない。
-	f = fopen(file, load == NULL || load == game_import_pgn_status ? "rb" : "r");
+	// Windows の文字モードでは、LF だけの PGN で位置がずれたり、途中の Ctrl-Z で切れたりするためバイナリで開く。
+	f = fopen(file, "rb");
 	if (f == NULL) {
 		snprintf(play->error_message, PLAY_MESSAGE_MAX_LENGTH, "Cannot open file %s\n", file); // the name can be longer than the message
 		return false;
@@ -221,16 +221,40 @@ void play_save(Play *play, const char *file)
 	else if (strcmp(ext, ".svg") == 0) save = game_export_svg;
 	else if (strcmp(ext, ".edx") == 0) save = game_write;
 	else { warn("Unknown game format extension: %s\n", ext); return; }
-	f = fopen(file, save == game_write ? "wb" : "w");
+	char *tmp_file = (char*) malloc((size_t) l + 16);
+	if (tmp_file == NULL) {
+		warn("Cannot allocate temporary file name for %s\n", file);
+		return;
+	}
+	// another program may be saving the same game: its temporary file is left alone
+	f = NULL;
+	for (i = 0; i < 100; ++i) {
+		sprintf(tmp_file, "%s.saving.%d", file, i);
+		f = fopen(tmp_file, save == game_write ? "wbx" : "wx");
+		if (f || errno != EEXIST) break;
+	}
 	if (f == NULL) {
-		warn("Cannot open file %s\n", file);
+		warn("Cannot open file %s\n", tmp_file);
+		free(tmp_file);
 		return;
 	}
 
 	if (strcmp(ext, ".sgf") == 0) game_save_sgf(&game, f, true);
 	else save(&game, f);
 
-	fclose(f);
+	bool ok = fflush(f) == 0 && ferror(f) == 0;
+#ifdef _WIN32
+	if (ok && _commit(_fileno(f)) != 0) ok = false;
+#else
+	if (ok && fsync(fileno(f)) != 0) ok = false;
+#endif
+	if (fclose(f) != 0) ok = false;
+	if (ok && !file_replace(tmp_file, file)) ok = false;
+	if (!ok) {
+		warn("Cannot save the game to %s: it was not replaced\n", file);
+		remove(tmp_file);
+	}
+	free(tmp_file);
 }
 
 

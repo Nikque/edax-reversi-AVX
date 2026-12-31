@@ -441,7 +441,20 @@ bool file_same(const char *a, const char *b)
 }
 
 
-/** ログを書き始める前に、設定先と別名の book を保護する。 */
+static bool log_protected_header(const char header[8])
+{
+	static const char *const magic[] = {
+		"XADEKOOB", "EDAXBOOK", "NEDXBOOK",
+		"XADELAVE", "EDAXEVAL", "NEDXEVAL"
+	};
+	size_t i;
+	for (i = 0; i < sizeof magic / sizeof magic[0]; ++i) {
+		if (memcmp(header, magic[i], 8) == 0) return true;
+	}
+	return false;
+}
+
+/** ログを書き始める前に、設定先と別名の book・評価ファイルを保護する。 */
 bool log_file_allowed(const char *file)
 {
 	if (!file_same(file, options.book_file) && !file_same(file, options.eval_file)) {
@@ -456,8 +469,7 @@ bool log_file_allowed(const char *file)
 			if (errno == ENOENT) return true;
 		} else {
 			const size_t n = fread(header, 1, sizeof header, f);
-			const bool ok = !ferror(f) && (n != sizeof header ||
-				(memcmp(header, "XADEKOOB", 8) != 0 && memcmp(header, "EDAXBOOK", 8) != 0));
+			const bool ok = !ferror(f) && (n != sizeof header || !log_protected_header(header));
 			fclose(f);
 			if (ok) return true;
 		}
