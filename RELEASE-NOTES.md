@@ -61,7 +61,7 @@ Failed loads preserve the current game. If saving a game fails, the engine attem
 
 - If a log would overwrite a book or the evaluation file, the engine warns you and skips that log.
 - `open` and `load` accept a score such as `40-24` after the moves on a line in a `.txt` file and issue a warning. They reject empty move lists and invalid moves such as `z9` in `f5d6 z9`.
-- On Windows, reading a game stopped at a Ctrl-Z in the middle of the file. `.ggf` and `.sgf` files are now read to the end; a `.txt` file with one is not opened, and a warning is printed.
+- On Windows, reading a game stopped at a Ctrl-Z in the middle of the file. `.pgn`, `.ggf` and `.sgf` files are now read to the end; a `.txt` file with one is not opened, and a warning is printed.
 - In AVX2 builds for Linux, commands that compare symmetric positions, such as `importscore`, could crash or never end.
 - `save` now writes the whole game before it replaces the old file. If saving fails, the old file remains.
 - In PGN, GGF, SGF, WTB and EDX collections, the engine skips only the game containing an illegal move. The engine reports incomplete reads for truncated files.
@@ -76,8 +76,6 @@ Failed loads preserve the current game. If saving a game fails, the engine attem
 **Compatibility**
 
 - Search, evaluation, book formats and defaults are unchanged. Existing books remain compatible.
-
-**Not checked** The release binaries have not been tested yet.
 
 [Tests and measurements](docs/validation/nikque.en.md#v455-nikque40)
 
