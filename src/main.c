@@ -86,7 +86,7 @@ void usage(void)
 		" -cassio Cassio protocol.\n"
 		" -solve <problem_file>    Automatic problem solver/checker.\n"
 		" -wtest <wthor_file>      Test edax using WThor's theoric score.\n"
-		" -count <level>           Count positions up to <level>.\n");
+		" -count <games|positions|shapes> <level> [6x6] Count games, positions or shapes up to <level>.\n");
 	options_usage();
 }
 

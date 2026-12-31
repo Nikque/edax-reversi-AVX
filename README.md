@@ -1,5 +1,7 @@
 # Edax 4.5.5 nikque
 
+[修正一覧 v4.5.5-nikque.40](RELEASE-NOTES.ja.md#v455-nikque40) · [Release notes](RELEASE-NOTES.md#v455-nikque40)
+
 A maintained fork of [Edax 4.5.5 (okuhara/edax-reversi-AVX)](https://github.com/okuhara/edax-reversi-AVX), the Othello engine. It fixes bugs in book learning and book handling, adds book analysis and maintenance commands, and makes book learning faster on many-core PCs. Books made with upstream Edax 4.5.5 can be used as they are.
 
 [日本語](#日本語) · [Download](https://github.com/Nikque/edax-reversi-AVX/releases/latest) · [Manual](manual/en/README.md) · [Release notes](RELEASE-NOTES.md) · [Tests and measurements](docs/validation/)
@@ -36,7 +38,7 @@ Each eval2 and Heath release includes all changes of the nikque release it names
 What differs in Heath:
 
 - Settings only in Heath: `book-format` (the form of the saved books: `1`, `2` or `auto`) and `keep-hash`.
-- Settings only in the C lines: `probcut-model`, `pc-slope`, `pc-dev` and `pc-mob`. Heath has the probcut model `refit` and the values of `pc-slope 1.3,12`, `pc-dev 2,0.04,0.75` and `pc-mob 2.219,-0.184,-0.350` built in (since v4.5.5-heath.20).
+- Settings only in the C lines: `probcut-model`, `pc-dev` and `pc-mob`. Heath has the probcut model `refit` and the values of `pc-dev 2,0.04,0.75` and `pc-mob 2.219,-0.184,-0.350` built in (since v4.5.5-heath.20); `pc-slope` is also available in Heath (default `1` with a residual network, else `1.3,12`).
 - The default of `lazy`: `0` in the C lines, `auto` in Heath.
 - Book files: Heath reads and writes form 1 (the books of the C lines) and form 2 (`NEDXBOOK`); the C lines read and write form 1 only.
 - `eval.dat`: each line has its own. Heath needs an `eval.dat` of Heath (the one of its release ZIP): it reads that of the C lines with a warning, and its evaluation is then wrong.
@@ -103,7 +105,7 @@ eval2・Heath の各版は、対応する nikque の版の変更をすべて含�
 Heath で違うこと：
 
 - Heath だけにある設定：`book-format`（保存する book の形式。`1`・`2`・`auto`）と `keep-hash`。
-- C 版の系列だけにある設定：`probcut-model`・`pc-slope`・`pc-dev`・`pc-mob`。Heath は v4.5.5-heath.20 から、probcut の型 `refit` と、`pc-slope 1.3,12`・`pc-dev 2,0.04,0.75`・`pc-mob 2.219,-0.184,-0.350` の値を作り付けで使います。
+- C 版の系列だけにある設定：`probcut-model`・`pc-dev`・`pc-mob`。Heath は v4.5.5-heath.20 から、probcut の型 `refit` と、`pc-dev 2,0.04,0.75`・`pc-mob 2.219,-0.184,-0.350` の値を作り付けで使います。`pc-slope` は Heath にもあります（既定は NNUE ありで `1`、なしで `1.3,12`）。
 - `lazy` の既定：C 版の系列は `0`、Heath は `auto`。
 - book のファイル：Heath は形式 1（C 版の系列の book）と形式 2（`NEDXBOOK`）を読み書きします。C 版の系列は形式 1 だけです。
 - `eval.dat`：系列ごとに別のものです。Heath には Heath の `eval.dat`（その Release の ZIP のもの）が要ります。C 版の系列の `eval.dat` は警告を出して読みますが、評価が正しくなりません。

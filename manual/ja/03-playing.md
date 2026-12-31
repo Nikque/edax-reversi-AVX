@@ -193,11 +193,11 @@ White |   0 /   1  :    +0 |   0 /   0 :    +0 |          - |
 - 読み込みに失敗したときは、理由が表示されます。局面は変わりません。
   - 表示の例：`WARNING: Cannot open file nofile.txt`、`WARNING: Unknown game format extension: .abc`、`WARNING: Illegal move #2: A1` など。
   - v4.5.5-nikque.12 までの版では、何も表示されませんでした。
-- v4.5.5-nikque.34（次期版）から、`setboard` で指定した初期盤面と手番を SGF・TXT でも読み戻せます。GGF・PGN・EDX も使えます（[10.1](10-files.md)）。
+- v4.5.5-nikque.34から、`setboard` で指定した初期盤面と手番を SGF・TXT でも読み戻せます。GGF・PGN・EDX も使えます（[10.1](10-files.md)）。
 - 打てない手を含む棋譜は、読み込まれません（[10.1](10-files.md)）。
   - 盤は、読み込む前のままです。
   - `.ggf`・`.sgf`・`.pgn` では、`WARNING: error while importing a GGF game` のような警告が出ます。
-  - `.txt` だけは、警告を表示して、打てない手の手前までを読み込みます。
+  - `.txt` の手順の後に `40-24` などの結果があれば、警告を表示して手順を読み込みます。
   - v4.5.5-nikque.12 までの版では、石を 1 つも返せない手が、そのまま盤に置かれて読み込まれていました。
 - 棋譜の形式は、[10 章](10-files.md)にまとめてあります。
 

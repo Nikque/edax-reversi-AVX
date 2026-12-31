@@ -484,6 +484,7 @@ Correcting solved positions: 50000 already done by a run that did not end, 15000
 - 手順は、book の外に出た手、終局、先に書いた手順との合流のどれかで終わります（v4.5.5-nikque.33 から）。前の版は合流の先も手順ごとに書いたので、件数が非常に多くなることがありました。
 - **出力先のファイルがすでにあると、その後ろに追記されます。**
 - `book extract draw ファイル` とも書けます（v4.5.5-nikque.33 から）。
+- `draw` と `all` は大文字と小文字を区別しません。例は `book extract ALL games.txt` です。
 - `book extract all ファイル` は、book の**すべての手順**を書き出します（v4.5.5-nikque.33 から）。
   - 手順は f5 から始まります。ほかの初手は、その対称形です。
   - 手順は、book の外に出た手、終局、ほかの手順との合流のどれかで終わります。

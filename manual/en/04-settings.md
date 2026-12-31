@@ -143,7 +143,10 @@ The package's `bin/config.ini` contains these settings. The "built-in value" is 
 | `verbose` | 1 | How much is displayed (0 to 4; [3.10](03-playing.md)) |
 | `search-log-file` | none | File where the search is logged |
 | `ui-log-file` | none | File where the input and the display are logged |
+| `ggs-log-file` | none | File for GGS traffic |
 | `auto-start`, `auto-swap`, `auto-store`, `auto-quit`, `repeat` | `off`, 0 | What happens when games are played in a row ([3.9](03-playing.md)) |
+
+If a log would overwrite a book or the evaluation file, the engine warns you and skips that log. This also applies to links to the same file.
 
 All settings are listed in the tables of [chapter 14](14-reference.md).
 

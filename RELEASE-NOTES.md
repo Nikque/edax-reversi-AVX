@@ -14,6 +14,7 @@ Each eval2 and Heath (formerly newedax) version contains all changes of the nikq
 
 | nikque | eval2 | Heath (newedax) |
 |---|---|---|
+| nikque.40 | eval2.27 | heath.26.2 |
 | nikque.39 | eval2.26 | heath.26.1 |
 | nikque.38 | eval2.25 | heath.26 |
 | nikque.37 | eval2.24 | — |
@@ -47,6 +48,40 @@ Each eval2 and Heath (formerly newedax) version contains all changes of the nikq
 ---
 
 # nikque line
+
+## v4.5.5-nikque.40
+
+Failed loads preserve the current game. If saving a game fails, the engine attempts to restore the player list.
+
+**Changes**
+
+- `book extract` accepts `all` and `draw` in any letter case.
+
+**Fixes**
+
+- If a log would overwrite a book or the evaluation file, the engine warns you and skips that log.
+- `open` and `load` accept a score such as `40-24` after the moves on a line in a `.txt` file and issue a warning. They reject empty move lists and invalid moves such as `z9` in `f5d6 z9`.
+- On Windows, reading a game stopped at a Ctrl-Z in the middle of the file. `.ggf` and `.sgf` files are now read to the end; a `.txt` file with one is not opened, and a warning is printed.
+- In AVX2 builds for Linux, commands that compare symmetric positions, such as `importscore`, could crash or never end.
+- `save` now writes the whole game before it replaces the old file. If saving fails, the old file remains.
+- In PGN, GGF, SGF, WTB and EDX collections, the engine skips only the game containing an illegal move. The engine reports incomplete reads for truncated files.
+- PGN readers now recognize an untagged game immediately after a result, even when its first move spans two input buffers.
+- After a successful read of zero games, `base problem` and `base tofen` write an empty file.
+- Saving games concurrently could lose players added to `WTHOR.JOU` by another writer. A failed player list update now stops the save.
+- Appending games and updating the player list now require file locking.
+- A mismatch between the player count and file length now stops the save without discarding extra data.
+- `book import` preserves the current book if memory runs out or Ctrl-Z interrupts input. Text game collections also report unread data after Ctrl-Z.
+- Temporary files and player list backups use exclusive creation. File length checks now work for `.wtb` files over 2 GB on 32-bit Linux.
+
+**Compatibility**
+
+- Search, evaluation, book formats and defaults are unchanged. Existing books remain compatible.
+
+**Not checked** The release binaries have not been tested yet.
+
+[Tests and measurements](docs/validation/nikque.en.md#v455-nikque40)
+
+---
 
 ## v4.5.5-nikque.39
 
