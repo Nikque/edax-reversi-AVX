@@ -2,7 +2,16 @@
 
 ## v4.5.5-eval2.27
 
-The manual and help text were reviewed against the game readers and the cases in `tests/protocol-io.py`. This documentation review did not include a build or runtime tests.
+Tests of the fixes to reading and saving games and to the log files, on Windows 11 with a Ryzen 9 9950X and on Linux (x86-64-v3 and v4, GCC 11).
+
+| What was checked | Result |
+|---|---|
+| 136 regression tests (32 added in this version) | On Windows, 134 passed; the other 2 are for Linux only. On Linux, all passed but the 2 for Windows only or AVX-512 only |
+| Reading 25 forms of game files of 5 types (line ends, Ctrl-Z in the middle and at the end) | The same as in the previous release, but for a Ctrl-Z in the middle |
+| A book or an evaluation file as the log file | Not written; a warning is printed |
+| Loading and saving books with extreme values and damaged books, against the previous release | The same. heath.25 also reads the books saved by this version |
+| The book saved after each book command, against the previous release (1 and 4 threads) | The same |
+| Search nodes (fforum-20-39, 1 thread) | The same as in eval2.26 |
 
 ---
 
