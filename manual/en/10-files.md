@@ -33,16 +33,9 @@ f5f6e6f4e3c5c4e7c6e2
   -------------------O-------OO------XO--------------------------- X;D2C3
   ```
 
-  **However, a line in this form cannot be loaded back.**
-  - A `.txt` file is always read as moves from the usual initial position.
-  - Loading this line prints the warning `WARNING: game text: … is not a move that can be played here` and reads no moves.
-  - The result is a game with no moves at the usual initial position, and the game in progress is lost.
-
-  To keep a game that starts from a set-up position, use one of the formats in the table below.
-
 ### Saving a game that starts from a set-up position
 
-Starting with v4.5.5-eval2.21 (upcoming), the following formats preserve a custom starting position.
+Starting with v4.5.5-eval2.21, the following formats preserve a custom starting position.
 
 | Format | Result of loading back |
 |---|---|
@@ -52,7 +45,7 @@ Starting with v4.5.5-eval2.21 (upcoming), the following formats preserve a custo
 
 A game that starts from the usual initial position can be loaded back in every format.
 
-The preceding release, v4.5.5-eval2.20, could not restore custom SGF starting positions. Use GGF when exchanging a custom start with that version.
+v4.5.5-eval2.20, could not restore custom SGF starting positions. Use GGF when exchanging a custom start with that version.
 
 Up to v4.5.5-nikque.12, loading this `.sgf` printed the same warning but then left an incorrect board: the moves were placed on the usual initial position without flipping any discs.
 
@@ -84,7 +77,8 @@ GGF:
   - With `.ggf`, `.sgf`, `.pgn` or `.edx`, the game is not loaded. The board and the game stay as they were before `load`.
   - The illegal move is reported, as in `WARNING: Illegal move #2: A1`. `#2` is the move number, counted from 0.
   - With `.ggf`, `.sgf` and `.pgn`, a warning such as `WARNING: error while importing a GGF game` is printed before it.
-  - `.txt` alone behaves differently: the moves before the illegal one are loaded, and `WARNING: game text: "A1F4" is not a move that can be played here: the rest of the line is not read` is printed. The same happens when `book add` reads the file.
+  - When you use `open` or `load` on a `.txt` file, a score or comment such as `40-24` or `Black wins` on the same line after the moves triggers a warning. The moves still load.
+  - An empty move list, an illegal move or an invalid coordinate such as `z9` in `f5d6 z9` leaves the current game unchanged.
   - Up to v4.5.5-nikque.12, a move that flips no discs was placed on the board without flipping anything, and the game was loaded. The result is a board that cannot occur in a real game. With an old version, if a warning is printed during a load, do not use that board: start again with `init`. Old versions also give no warning when a `.txt` line is only partly read.
 - Up to v4.5.5-nikque.12, loading a `.pgn` of an unfinished game prints `WARNING: uncomplete game.` (the game is still loaded).
 - A PGN file is read up to 60 moves.
@@ -92,6 +86,10 @@ GGF:
 - A saved game holds at most 60 moves.
 
 ## 10.2 Files of many games: the base commands
+
+For `base`, a trailing comment makes a `.txt` record invalid. In PGN, GGF, SGF, WTB and EDX files, Edax skips games with illegal moves and continues with the next game. It reports an incomplete read if the file is cut short.
+
+In `base problem` and `base tofen`, n is the number of empty squares. A successful read of zero games leaves the output file empty.
 
 The commands that start with `base` process game files (containing many games) as a whole. They do not involve the current game or the book.
 
@@ -129,7 +127,7 @@ Game #0 contains 3 errors
 
 **Notes**
 
-- **If the output file already exists, the games are appended to it** (it is not overwritten). Running the same command twice with the same name doubles the games. To create the file from scratch, delete the old one first or use another name.
+- **For `base convert`, `base append` and `base unique`, if the output file already exists, the games are appended to it** (it is not overwritten). Running the same command twice with the same name doubles the games. To create the file from scratch, delete the old one first or use another name.
 - `base convert` and `base unique` of Edax 4.7 overwrite the output. This version appends to it.
 - `base convert`, `base append` and `base unique` write nothing in these cases (since v4.5.5-nikque.33).
   - The input could not be read to its end.
@@ -137,6 +135,7 @@ Game #0 contains 3 errors
   - The games already in the output could not be read to their end.
 - The games are written to another file, which replaces the output when everything is written. If that is interrupted, the original file remains.
 - When writing `.wtb` with no `WTHOR.JOU` in the same folder, `WARNING: Cannot open Wthor players' file …` is printed. The file is created.
+- Appending games and updating the player list require file locking. If replacing the game file fails, Edax attempts to restore the original player list.
 - `base check` and `base correct` solve every game exactly. With a large n they take a very long time.
 - `base complete` plays on at the `level` setting (since v4.5.5-nikque.13). Earlier versions kept the depth of the last search, so they either tried to solve to the end and never finished, or played nonsense moves. The search table is printed for every move.
   - Since v4.5.5-nikque.33, several games are completed in parallel, as many as `book-store-tasks` sets. The output and the file keep the order of the original file.

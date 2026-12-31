@@ -165,14 +165,14 @@ void options_usage(void)
 		"                                midgame with 4 threads or more.\n"
 		"  -lazy-min <n>                 lowest depth of an iteration with helpers (16).\n"
 		"  -eval-file                    read eval weight from this file.\n");
-	fprintf(stderr, "  -book-file                    load opening book from this file.\n"
+	fprintf(stderr, "  -book-file <file>             load opening book from this file.\n"
 		"  -book-usage <on/off>          play from the opening book.\n"
 		"  -book-depth <n|auto>          depth of the opening book at startup (auto: the depth of the loaded book).\n"
 		"  -book-randomness <n>          play various but worse moves from the opening book.\n"
 		"  -auto-start <on/off>          automatically restart a new game.\n"
 		"  -auto-swap <on/off>           automatically Edax's color between games\n"
 		"  -auto-store <on/off>          automatically save played games\n"
-		"  -game-file <file>             file to store all played game/s.\n"
+		"  -game-file <file>             file for games saved by -auto-store.\n"
 		"  -book-save-interval <minutes> minutes between timed book saves (0 disables them).\n"
 		"  -book-deviate-save-rounds <n> save deviate progress every n rounds; 0 means completion only.\n"
 		"  -book-merge-auto-save <on/off> save the book to <book-file>.mrg after book merge.\n"
@@ -186,8 +186,8 @@ void options_usage(void)
 		"  -book-reduce-reuse <on/off>   book reduce: use the positions that book reducecount found just before (default on).\n"
 		"  -book-reduce-index <binary/table> book reducecount: find a position from its number by binary search or a table (default).\n"
 		"  -book-reduce-walk <loss/group> book reducecount with threads: walk by loss (default) or in the order of the groups.\n"
-		"  -search-log-file <file>       file to store search detailed output/s.\n"
-		"  -ui-log-file <file>           file to store input/output to the (U)ser (I)nterface.\n");
+		"  -search-log-file <file>       log search details.\n"
+		"  -ui-log-file <file>           log user input and output.\n  -ggs-log-file <file>          log GGS traffic.\n  Logs that would overwrite a book or the evaluation file are skipped.\n");
 
 	exit(EXIT_SUCCESS);
 }

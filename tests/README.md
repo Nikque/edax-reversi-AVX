@@ -1,5 +1,7 @@
 # Regression harness
 
+v4.5.5-eval2.27 adds five cases to `tests/protocol-io.py` (`test_extract_bad_base`, `test_empty_base`, `test_save_copy_at_end`, `test_book_extract_case`, `test_open_text_trailing`). The last two check mixed-case `book extract` modes and the distinction between a trailing comment and an invalid move.
+
 The harness covers the 17 audit cases, legal-move and exact endgame checks, Cassio, and event handling. Build it with `tests\build-regression.cmd` from a Visual Studio 2022 x64 Developer Command Prompt. The script builds with `/arch:AVX512`: the build runs only on a CPU with AVX-512 (F, BW, CD, DQ, VL). Set `EDAX_EVAL_FILE` to the path of your `eval.dat` before running cases that search positions (`bin/data/eval.dat` of the repository). Run commands from the repository root.
 
 Examples:

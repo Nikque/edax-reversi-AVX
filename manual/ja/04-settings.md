@@ -155,7 +155,10 @@ wEdax-x86-64.exe -l 12 -n 4 -book-file data/my.dat
 | `verbose` | 1 | 表示の量（0〜4。[3.10](03-playing.md)） |
 | `search-log-file` | なし | 探索の記録を書き出すファイル |
 | `ui-log-file` | なし | 入力と表示の記録を書き出すファイル |
+| `ggs-log-file` | なし | GGS との通信を記録するファイル |
 | `auto-start`・`auto-swap`・`auto-store`・`auto-quit`・`repeat` | `off`・0 | 続けて対局するときの動作（[3.9](03-playing.md)） |
+
+ログの保存先が book や評価ファイルと重なると、警告を表示してそのログの書き込みを中止します。リンクを通して同じファイルを指定した場合も同じです。
 
 全部の設定は、[14 章](14-reference.md)の表にあります。
 

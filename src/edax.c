@@ -30,7 +30,7 @@
  *   -i|nit               start a new game from standard initial position.
  *   -n|ew                start a new game from a personalized position.
  *   -setboard <board>    set a personalized position to start from.
- *   -o|open|load <file>  load a played game.
+ *   -o|open|load <file>  load one game. Invalid moves leave it unchanged.
  *   -s|save <file>       save a played game.
  *   -q|quit|exit         quit from edax.
  *   -u|undo              undo the last played move.
@@ -76,7 +76,7 @@
  *   -check [file_in] [n]              check error in the last <n> moves.
  *   -correct [file_in] [n]            correct error in the last <n> moves.
  *   -complete [file_in]               complete a database by playing the last\n  missing moves.
- *   -problem [file_in] [n] [file_out] build a set of <n> problems from a game\n  database.
+ *   -problem [file_in] [n] [file_out] write positions with <n> empty squares.\n  tofen [file_in] [n] [file_out]   write those positions in FEN format.
  *
  * Tests commands:
  *   -solve <file> [hard-file]   Solve problems from an OBF file.
@@ -205,7 +205,7 @@ void help_commands(void)
 		"  i|nit               start a new game from standard initial position.\n"
 		"  n|ew                start a new game from a personalized position.\n"
 		"  setboard <board>    set a personalized position to start from.\n"
-		"  o|open|load <file>  load a played game.\n"
+		"  o|open|load <file>  load one game. Invalid moves leave it unchanged.\n"
 		"  s|save <file>       save a played game.\n"
 		"  q|quit|exit         quit from edax.\n"
 		"  u|undo              undo the last played move.\n"
@@ -253,7 +253,7 @@ void help_book(void)
 		"  fill2 [n] [n1 n2]   same as fill (default 2), only through the leaf (best move\n  not in the book yet) of a position; with <n1> <n2>, only from the leaves\n  that deviate3 <n1> <n2> would expand.\n"
 		"  play [n]            expand the positions without link to the depth of the book;\n  with <n>, only those from the current position, then play on from them while\n  a position has <n> empty squares or more.\n"
 		"  exhaust             add every move from the current position to the depth of\n  the book (the number of positions grows very fast with the depth).\n"
-		"  extract [draw] <file> write the lines of the best moves (the draws) to a game\n  file; extract all <file>: all the lines of the book. The games of the file\n  are kept.\n"
+		"  extract [draw] <file> write the lines of the best moves (the draws) to a game\n  file. extract all <file> appends all lines. Both modes keep existing games.\n  draw and all are case-insensitive.\n"
 		"  extend              from the current position, expand the leaves that no link\n  is better than (as good as the best link, or no link), until none is left.\n");
 	printf(	"  leaf recalculate <n1> <n2>  search again the leaves that deviate <n1> <n2> would\n  expand (leaf recalculate2: deviate2; 3, 4: the leaves of all the positions\n  of the walk of deviate, deviate2).\n"
 		"  leaf expand [n1 n2] expand the leaves better than every link of their\n  position; with <n1> <n2>, only in the walk of deviate3 <n1> <n2>.\n"
@@ -282,7 +282,7 @@ void help_base(void)
 		"  check [file_in] [n]              check error in the last <n> moves.\n"
 		"  correct [file_in] [n]            correct error in the last <n> moves.\n"
 		"  complete [file_in]               complete a database by playing the last\n  missing moves.\n"
-		"  problem [file_in] [n] [file_out] build a set of <n> problems from a game\n  database.\n");
+		"  problem [file_in] [n] [file_out] write positions with <n> empty squares.\n  tofen [file_in] [n] [file_out]   write those positions in FEN format.\n");
 }
 
 /**

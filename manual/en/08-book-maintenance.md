@@ -404,6 +404,7 @@ Starting from the initial position, this follows the best-scoring move in each p
 - A line ends with a move out of the book, with the end of the game, or where it joins a line already written (since v4.5.5-nikque.33). Earlier versions wrote the rest again for each join, so the number of lines could become very large.
 - **If the output file already exists, the games are appended to it.**
 - It can also be written `book extract draw file` (since v4.5.5-nikque.33).
+- `draw` and `all` are case-insensitive. For example, use `book extract ALL games.txt`.
 - `book extract all file` writes **all the lines** of the book (since v4.5.5-nikque.33).
   - The lines start with f5. The other first moves are symmetries of it.
   - A line ends with a move that leaves the book, at the end of a game, or where it joins another line.

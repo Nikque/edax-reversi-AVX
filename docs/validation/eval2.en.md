@@ -1,5 +1,11 @@
 # eval2 tests and measurements
 
+## v4.5.5-eval2.27
+
+The manual and help text were reviewed against the game readers and the cases in `tests/protocol-io.py`. This documentation review did not include a build or runtime tests.
+
+---
+
 ## v4.5.5-eval2.26
 
 Tests of what happens when a save fails, and of GGS. Windows 11 on a Ryzen 9 9950X, and Linux (x86-64-v3, GCC 14).

@@ -476,7 +476,7 @@ Book play...1/153 done: 1 positions, 1 links
 
 ## 7.6 同時に広げる：book-expand-tasks
 
-低い level の探索は短いので、1 つの探索に多くのスレッドを使っても、あまり速くなりません（[5.5](05-search.md)）。設定 `book-expand-tasks` で**複数の Leaf を同時に**広げると、CPU を使い切れます。`book deviate`・`book deviate2`・`book deviate3`・`book enhance`・`book play` に効きます。
+低い level の探索は短いので、1 つの探索に多くのスレッドを使っても、あまり速くなりません（[5.5](05-search.md)）。設定 `book-expand-tasks` で**複数の Leaf を同時に**広げると、CPU を使い切れます。`book deviate`・`book deviate2`・`book deviate3`・`book enhance`・`book play`・`book extend` に効きます。`book exhaust` も同じ数だけ同時に探索します（`auto` では 1 スレッドずつ）。
 
 | `book-expand-tasks` | 動作 |
 |---|---|

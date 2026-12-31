@@ -1,5 +1,7 @@
 # edax-reversi-AVX
 
+[修正一覧 v4.5.5-eval2.27](RELEASE-NOTES.ja.md#v455-eval227) · [Release notes](RELEASE-NOTES.md#v455-eval227)
+
 **Edax 4.5.5 corrected build:** [English release README](README-NIKQUE.en.md) · [日本語の修正版README](README-NIKQUE.ja.md) · [Windows executable and release downloads](https://github.com/Nikque/edax-reversi-AVX/releases)
 
 This fork's default branch contains the corrected 4.5.5 source and build. The historical upstream README follows below.
