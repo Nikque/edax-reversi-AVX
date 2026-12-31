@@ -3586,7 +3586,7 @@ static void book_detach_at(Book *book, PositionArray *a, const int i)
 }
 
 /** @brief Remove a position from the book, by its place (see book_detach_at), with its entry in the table of counts. */
-static void book_remove_at(Book *book, PositionArray *a, const int i)
+static inline void book_remove_at(Book *book, PositionArray *a, const int i)
 {
 	if (position_counts_in_table(a->positions + i)) book_counts_erase(book, &a->positions[i].board);
 	position_free(a->positions + i);
@@ -4874,9 +4874,9 @@ static bool book_import_text(Book *book, FILE *f, const char *file, long long *n
 	b.part = (ImportPart*) calloc(n_parts, sizeof *b.part);
 	ok = data != NULL && b.part != NULL;
 	while (ok && !last && !book->failed) {
-		bool cut = false;
-		got = text_read_checked(data + n, size - n, f, &cut);
-		if (cut) {
+		bool ctrl_z = false;
+		got = text_read_checked(data + n, size - n, f, &ctrl_z);
+		if (ctrl_z) {
 			error("unexpected Ctrl-Z in %s\n", file);
 			book->failed = true;
 			break;
@@ -10778,7 +10778,7 @@ void book_extract_positions(Book *book, const int n_empties, const int n_positio
 			MoveList movelist;
 			Move *best, *second_best;
 
-			problem_get_moves(p, n_empties, &movelist, &best, &second_best);
+			if (!problem_get_moves(p, n_empties, &movelist, &best, &second_best)) continue;
 			++i;
 			board_to_string(&p->board, n_empties & 1, s);
 			bprint("%s %% bm ", s);
