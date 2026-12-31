@@ -441,6 +441,31 @@ bool file_same(const char *a, const char *b)
 }
 
 
+/** ログを書き始める前に、設定先と別名の book を保護する。 */
+bool log_file_allowed(const char *file)
+{
+	if (!file_same(file, options.book_file) && !file_same(file, options.eval_file)) {
+		char header[8];
+		FILE *f;
+#ifndef _WIN32
+		struct stat st;
+		if (stat(file, &st) == 0 && !S_ISREG(st.st_mode)) return true;
+#endif
+		f = fopen(file, "rb");
+		if (f == NULL) {
+			if (errno == ENOENT) return true;
+		} else {
+			const size_t n = fread(header, 1, sizeof header, f);
+			const bool ok = !ferror(f) && (n != sizeof header ||
+				(memcmp(header, "XADEKOOB", 8) != 0 && memcmp(header, "EDAXBOOK", 8) != 0));
+			fclose(f);
+			if (ok) return true;
+		}
+	}
+	fprintf(stderr, "WARNING: %s is a book or an evaluation file: the log is not written.\n", file);
+	return false;
+}
+
 /**
  * @brief Duplicate a string.
  *
